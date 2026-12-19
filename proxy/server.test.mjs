@@ -99,6 +99,108 @@ test('streams GET Range and forwards POST with auth', async () => {
   }
 });
 
+test('returns signed-out YouTube auth state and proxies lyrics requests', async () => {
+  let observedEncoding;
+  const upstream = http.createServer((req, res) => {
+    observedEncoding = req.headers['accept-encoding'];
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ lyrics: 'line one' }));
+  });
+  const upstreamPort = await listen(upstream);
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '127.0.0.1',
+    PROXY_ALLOW_PRIVATE: '1',
+  });
+  const proxyPort = await listen(proxy);
+
+  const callBridge = async (method, params = {}) => {
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: method,
+        method,
+        params,
+      }),
+    });
+    return response.json();
+  };
+
+  try {
+    const auth = await callBridge('yt.authState');
+    assert.equal(auth.ok, true);
+    assert.deepEqual(auth.result, {
+      browserSignedIn: false,
+      connected: false,
+      signedIn: false,
+      accounts: [],
+      active: null,
+      problem: null,
+    });
+
+    const lyricsUrl = `http://127.0.0.1:${upstreamPort}/lyrics`;
+    const lyrics = await callBridge('lyrics.fetch', { url: lyricsUrl });
+    assert.equal(lyrics.ok, true);
+    assert.equal(lyrics.result.status, 200);
+    assert.deepEqual(JSON.parse(lyrics.result.body), { lyrics: 'line one' });
+    assert.equal(observedEncoding, 'identity');
+
+    const permissions = await callBridge('lyrics.permissions', { origins: [`http://127.0.0.1:${upstreamPort}`] });
+    assert.equal(permissions.ok, true);
+    assert.deepEqual(permissions.result.granted, [`http://127.0.0.1:${upstreamPort}`]);
+  } finally {
+    await close(proxy);
+    await close(upstream);
+  }
+});
+
+test('yt.fetch forces identity encoding and returns its UTF-8 response', async () => {
+  let observedEncoding;
+  const upstream = http.createServer((req, res) => {
+    observedEncoding = req.headers['accept-encoding'];
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ response: 'plain UTF-8 text' }));
+  });
+  const upstreamPort = await listen(upstream);
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '127.0.0.1',
+    PROXY_ALLOW_PRIVATE: '1',
+  });
+  const proxyPort = await listen(proxy);
+  try {
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: 'yt-fetch',
+        method: 'yt.fetch',
+        params: {
+          url: `http://127.0.0.1:${upstreamPort}/youtubei/v1/browse`,
+          method: 'POST',
+          headers: { 'Accept-Encoding': 'gzip, br', 'Content-Type': 'application/json' },
+          body: '{}',
+          auth: true,
+        },
+      }),
+    });
+    const bridgeResponse = await response.json();
+    assert.equal(bridgeResponse.ok, true);
+    assert.equal(observedEncoding, 'identity');
+    assert.deepEqual(JSON.parse(bridgeResponse.result.body), { response: 'plain UTF-8 text' });
+  } finally {
+    await close(proxy);
+    await close(upstream);
+  }
+});
+
 test('blocks private targets when private access is not explicitly enabled', async () => {
   const proxy = createProxyServer({
     PROXY_BEARER_TOKEN: 'test-token',

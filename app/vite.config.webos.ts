@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -48,7 +48,22 @@ function replaceColorMix(code: string): string {
       }
     }
     if (end < 0) break;
-    output = output.slice(0, start) + 'transparent' + output.slice(end + 1);
+    const body = output.slice(start + 'color-mix('.length, end);
+    const argumentsList: string[] = [];
+    let argumentStart = 0;
+    let nested = 0;
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] === '(') nested++;
+      else if (body[i] === ')') nested--;
+      else if (body[i] === ',' && nested === 0) {
+        argumentsList.push(body.slice(argumentStart, i).trim());
+        argumentStart = i + 1;
+      }
+    }
+    argumentsList.push(body.slice(argumentStart).trim());
+    const operands = argumentsList.slice(1).map((operand) => operand.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim());
+    const fallback = operands.find((operand) => operand && !/^transparent$/i.test(operand)) ?? 'transparent';
+    output = output.slice(0, start) + fallback + output.slice(end + 1);
   }
   return output;
 }
@@ -85,7 +100,8 @@ export default defineConfig({
       closeBundle() {
         const outDir = fileURLToPath(new URL('./dist-webos/', import.meta.url));
         mkdirSync(outDir, { recursive: true });
-        const webosDir = fileURLToPath(new URL('../webos/', import.meta.url));
+        const modelsDir = `${outDir}/models`;
+        if (existsSync(modelsDir)) rmSync(modelsDir, { recursive: true, force: true });
         for (const name of ['appinfo.json', 'icon.png', 'largeIcon.png']) {
           copyFileSync(fileURLToPath(new URL(`../webos/${name}`, import.meta.url)), `${outDir}/${name}`);
         }
@@ -97,7 +113,7 @@ export default defineConfig({
             const transformed = transformJs(source, {
               target: 'es2019',
               format: 'esm',
-              minify: false,
+              minify: true,
               legalComments: 'none',
             });
             writeFileSync(filename, transformed.code);

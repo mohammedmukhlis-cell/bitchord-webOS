@@ -13,6 +13,12 @@ const DEFAULT_ALLOWED_HOSTS = [
   'ggpht.com',
   'ytimg.com',
   'youtu.be',
+  'lrclib.net',
+  'lrclib.org',
+  'kugou.com',
+  'genius.com',
+  'apple.com',
+  'boidu.dev',
 ];
 
 export function isPrivateAddress(address) {
@@ -121,7 +127,7 @@ function forwardHeaders(req) {
   return headers;
 }
 
-function forwardRequest(req, res, target, options) {
+function forwardRequest(req, res, target) {
   const transport = target.protocol === 'https:' ? https : http;
   const headers = forwardHeaders(req);
   const method = req.method === 'POST' ? 'POST' : 'GET';
@@ -144,6 +150,51 @@ function forwardRequest(req, res, target, options) {
   req.on('aborted', () => upstream.destroy());
   if (method === 'POST') req.pipe(upstream);
   else upstream.end();
+}
+
+function bridgeSuccess(id, result) {
+  return {
+    channel: 'bitchord-bridge',
+    protocol: 1,
+    direction: 'to-page',
+    id,
+    ok: true,
+    result,
+  };
+}
+
+function bridgeFailure(id, code, message) {
+  return {
+    channel: 'bitchord-bridge',
+    protocol: 1,
+    direction: 'to-page',
+    id,
+    ok: false,
+    error: { code, message },
+  };
+}
+
+function upstreamExchange(target, method, headers, body) {
+  return new Promise((resolve, reject) => {
+    const transport = target.protocol === 'https:' ? https : http;
+    const request = transport.request(target, { method, headers }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => resolve({
+        status: response.statusCode || 502,
+        headers: Object.fromEntries(
+          Object.entries(response.headers).map(([key, value]) => [
+            key,
+            Array.isArray(value) ? value.join(', ') : String(value ?? ''),
+          ]),
+        ),
+        body: Buffer.concat(chunks),
+      }));
+    });
+    request.on('error', reject);
+    if (body && body.length) request.write(body);
+    request.end();
+  });
 }
 
 export function createProxyServer(env = process.env) {
@@ -209,9 +260,75 @@ export function createProxyServer(env = process.env) {
             version: 'webos-proxy',
             protocol: 1,
             browser: 'chromium',
-            capabilities: ['yt', 'addon', 'lyrics'],
+            capabilities: ['yt', 'yt.auth', 'lyrics'],
           },
         });
+        return;
+      }
+
+      if (request.method === 'yt.authState') {
+        json(res, 200, bridgeSuccess(request.id, {
+          browserSignedIn: false,
+          connected: false,
+          signedIn: false,
+          accounts: [],
+          active: null,
+          problem: null,
+        }));
+        return;
+      }
+
+      if (request.method === 'lyrics.permissions') {
+        const origins = Array.isArray(request.params?.origins) ? request.params.origins : [];
+        const granted = [];
+        for (const origin of origins) {
+          try {
+            const target = new URL(origin);
+            if (target.origin !== origin) continue;
+            if (!(await validateTarget(target, options))) granted.push(origin);
+          } catch {
+            // Invalid origins are simply not granted.
+          }
+        }
+        json(res, 200, bridgeSuccess(request.id, { granted }));
+        return;
+      }
+
+      if (request.method === 'lyrics.fetch') {
+        const params = request.params || {};
+        let target;
+        try {
+          target = new URL(params.url || '');
+        } catch {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', 'Invalid lyrics URL'));
+          return;
+        }
+        const targetError = await validateTarget(target, options);
+        if (targetError) {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', `Lyrics host is not allowed: ${targetError}`));
+          return;
+        }
+        const headers = {};
+        for (const [name, value] of Object.entries(params.headers || {})) {
+          if (!['authorization', 'cookie', 'host', 'accept-encoding'].includes(name.toLowerCase())) {
+            headers[name] = value;
+          }
+        }
+        headers['accept-encoding'] = 'identity';
+        try {
+          const response = await upstreamExchange(target, 'GET', headers);
+          const contentType = response.headers['content-type'] || '';
+          const textual = /json|text|javascript|xml/.test(contentType);
+          json(res, 200, bridgeSuccess(request.id, {
+            status: response.status,
+            headers: response.headers,
+            body: textual ? response.body.toString('utf8') : response.body.toString('base64'),
+            bodyEncoding: textual ? 'text' : 'base64',
+            url: target.toString(),
+          }));
+        } catch (error) {
+          json(res, 200, bridgeFailure(request.id, 'network', error.message));
+        }
         return;
       }
 
@@ -229,73 +346,36 @@ export function createProxyServer(env = process.env) {
           json(res, 403, { error: targetError });
           return;
         }
-        const signed = params.auth === true;
-        const innerTube = /youtubei\/v1\//.test(target.pathname);
-        if (signed && !innerTube) {
-          json(res, 200, {
-            channel: 'bitchord-bridge',
-            protocol: 1,
-            direction: 'to-page',
-            id: request.id,
-            ok: false,
-            error: { code: 'unauthenticated', message: 'Signed YouTube accounts are unavailable without the browser extension.' },
-          });
-          return;
+        const proxyHeaders = {};
+        for (const [name, value] of Object.entries(params.headers || {})) {
+          if (!['authorization', 'cookie', 'x-goog-authuser', 'x-goog-pageid', 'accept-encoding', 'origin', 'referer'].includes(name.toLowerCase())) {
+            proxyHeaders[name] = value;
+          }
         }
-        const proxyReq = {
-          method: params.method === 'POST' ? 'POST' : 'GET',
-          headers: {
-            ...params.headers,
-            origin: 'https://music.youtube.com',
-            referer: 'https://music.youtube.com/',
-          },
-        };
-        delete proxyReq.headers.authorization;
-        delete proxyReq.headers.cookie;
-        delete proxyReq.headers['x-goog-authuser'];
-        delete proxyReq.headers['x-goog-pageid'];
+        proxyHeaders['accept-encoding'] = 'identity';
+        proxyHeaders.origin = 'https://music.youtube.com';
+        proxyHeaders.referer = 'https://music.youtube.com/';
         const body = params.bodyEncoding === 'base64'
           ? Buffer.from(params.body || '', 'base64')
           : (params.body ?? '');
-        const transport = target.protocol === 'https:' ? https : http;
-        const upstream = transport.request(target, {
-          method: proxyReq.method,
-          headers: proxyReq.headers,
-        }, (upstreamRes) => {
-          const chunks = [];
-          upstreamRes.on('data', (chunk) => chunks.push(chunk));
-          upstreamRes.on('end', () => {
-            const bytes = Buffer.concat(chunks);
-            const contentType = upstreamRes.headers['content-type'] || '';
-            const textual = /json|text|javascript|xml/.test(contentType);
-            json(res, 200, {
-              channel: 'bitchord-bridge',
-              protocol: 1,
-              direction: 'to-page',
-              id: request.id,
-              ok: true,
-              result: {
-                status: upstreamRes.statusCode || 502,
-                headers: Object.fromEntries(Object.entries(upstreamRes.headers).map(([key, value]) => [key, Array.isArray(value) ? value.join(', ') : String(value ?? '')])),
-                body: textual ? bytes.toString('utf8') : bytes.toString('base64'),
-                bodyEncoding: textual ? 'text' : 'base64',
-                url: target.toString(),
-              },
-            });
-          });
-        });
-        upstream.on('error', (error) => {
-          json(res, 200, {
-            channel: 'bitchord-bridge',
-            protocol: 1,
-            direction: 'to-page',
-            id: request.id,
-            ok: false,
-            error: { code: 'network', message: error.message },
-          });
-        });
-        if (body) upstream.write(body);
-        upstream.end();
+        try {
+          const response = await upstreamExchange(
+            target,
+            params.method === 'POST' ? 'POST' : 'GET',
+            proxyHeaders,
+            body,
+          );
+          const contentType = response.headers['content-type'] || '';
+          const textual = /json|text|javascript|xml/.test(contentType);
+          json(res, 200, bridgeSuccess(request.id, {
+            ...response,
+            body: textual ? response.body.toString('utf8') : response.body.toString('base64'),
+            bodyEncoding: textual ? 'text' : 'base64',
+            url: target.toString(),
+          }));
+        } catch (error) {
+          json(res, 200, bridgeFailure(request.id, 'network', error.message));
+        }
         return;
       }
 
@@ -328,11 +408,7 @@ export function createProxyServer(env = process.env) {
         json(res, 403, { error: targetError });
         return;
       }
-      if (req.method === 'POST') {
-        forwardRequest(req, res, target, options);
-      } else {
-        forwardRequest(req, res, target, options);
-      }
+      forwardRequest(req, res, target);
     }).catch(() => json(res, 500, { error: 'validation_failed' }));
   });
 }

@@ -18,9 +18,11 @@ jobs:
     env:
       UPSTREAM_REPO: TeamBitChord/BitChord-PC
       UPSTREAM_BRANCH: main
-      GITHUB_EVENT_NAME: ${{ github.event_name }}
+      EVENT_NAME: ${{ github.event_name }}
       GITHUB_TOKEN_VALUE: ${{ secrets.GITHUB_TOKEN }}
       WORKFLOW_INPUTS: ${{ toJSON(inputs) }}
+      RUN_ID: ${{ github.run_id }}
+      REPOSITORY: ${{ github.repository }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,28 +41,39 @@ jobs:
           git config user.email "${GIT_AUTHOR_EMAIL}"
 
       - name: Fetch upstream
+        id: fetch_upstream
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" 2>/dev/null || git remote set-url upstream "https://github.com/${UPSTREAM_REPO}.git"
-          git fetch --prune upstream "${UPSTREAM_BRANCH}"
-          echo "UPSTREAM_HEAD=$(git rev-parse upstream/${UPSTREAM_BRANCH})" >> "$GITHUB_ENV"
+          git fetch --prune --tags upstream "${UPSTREAM_BRANCH}"
+          UPSTREAM_HEAD=$(git rev-parse upstream/${UPSTREAM_BRANCH})
+          LATEST_UPSTREAM_RELEASE=$(gh release view --repo "${UPSTREAM_REPO}" --json tagName --jq '.tagName' 2>/dev/null || true)
+          echo "UPSTREAM_HEAD=${UPSTREAM_HEAD}" >> "$GITHUB_ENV"
+          echo "LATEST_UPSTREAM_RELEASE=${LATEST_UPSTREAM_RELEASE}" >> "$GITHUB_ENV"
+          echo "upstream_head=${UPSTREAM_HEAD}" >> "$GITHUB_OUTPUT"
+          echo "latest_release=${LATEST_UPSTREAM_RELEASE}" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare staging branch
+      - name: Decide whether to build and prepare staging
         run: |
           UPDATE_COUNT=$(git rev-list --count HEAD..upstream/${UPSTREAM_BRANCH})
-          echo "UPDATE_COUNT=${UPDATE_COUNT}" >> "$GITHUB_ENV"
-          if [ "${UPDATE_COUNT}" = "0" ]; then
-            echo "No upstream commits"
-            exit 0
+          SHOULD_BUILD=true
+          if [ "${EVENT_NAME}" = "schedule" ] && [ "${UPDATE_COUNT}" = "0" ]; then
+            SHOULD_BUILD=false
           fi
-          STAGING_BRANCH="webos-upstream-$(date -u +%Y%m%d%H%M%S)"
-          echo "STAGING_BRANCH=${STAGING_BRANCH}" >> "$GITHUB_ENV"
-          git switch -c "${STAGING_BRANCH}"
+          echo "UPDATE_COUNT=${UPDATE_COUNT}" >> "$GITHUB_ENV"
+          echo "SHOULD_BUILD=${SHOULD_BUILD}" >> "$GITHUB_ENV"
+          if [ "${UPDATE_COUNT}" -gt 0 ]; then
+            STAGING_BRANCH="webos-upstream-${RUN_ID}"
+            echo "STAGING_BRANCH=${STAGING_BRANCH}" >> "$GITHUB_ENV"
+            git switch -c "${STAGING_BRANCH}"
+          else
+            echo "STAGING_BRANCH=" >> "$GITHUB_ENV"
+          fi
 
       - name: Preserve webOS-owned files
+        if: env.UPDATE_COUNT != '0'
         run: |
-          if [ -z "${STAGING_BRANCH:-}" ]; then exit 0; fi
           rm -rf /tmp/bitchord-webos-owned
           mkdir -p /tmp/bitchord-webos-owned
           cp -a webos proxy /tmp/bitchord-webos-owned/
@@ -71,11 +84,9 @@ jobs:
 
       - name: Merge upstream
         id: upstream_merge
-        env:
-          GITHUB_REPOSITORY_VALUE: ${{ github.repository }}
+        if: env.UPDATE_COUNT != '0'
         continue-on-error: true
         run: |
-          if [ -z "${STAGING_BRANCH:-}" ]; then exit 0; fi
           set +e
           git merge --no-edit --no-commit "upstream/${UPSTREAM_BRANCH}"
           MERGE_STATUS=$?
@@ -83,64 +94,95 @@ jobs:
           exit 0
 
       - name: Restore webOS-owned files
+        if: always() && env.UPDATE_COUNT != '0'
         run: |
-          if [ -z "${STAGING_BRANCH:-}" ]; then exit 0; fi
           rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
+          mkdir -p app/src/extension app/src/utils
           cp -a /tmp/bitchord-webos-owned/webos /tmp/bitchord-webos-owned/proxy .
           cp -a /tmp/bitchord-webos-owned/app/vite.config.webos.ts app/
           cp -a /tmp/bitchord-webos-owned/app/src/extension/webosBridge.ts app/src/extension/
           cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts app/src/utils/
+          git add -- webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
 
-      - name: Open issue on merge conflict
-        if: steps.upstream_merge.outputs.merge_status != '0' && steps.upstream_merge.outputs.merge_status != ''
-        env:
-          ISSUE_TITLE: "webOS upstream sync conflict ${UPSTREAM_HEAD}"
-          GH_TOKEN_VALUE: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check unresolved shared-file conflicts
+        id: conflict_check
+        if: env.UPDATE_COUNT != '0'
         run: |
           CONFLICTS=$(git diff --name-only --diff-filter=U)
-          export GH_TOKEN="${GH_TOKEN_VALUE}"
-          gh issue create --title "${ISSUE_TITLE}" --body "Automatic upstream sync found merge conflicts. The staging merge was not committed. Conflicted files:\n${CONFLICTS}"
+          if [ -n "${CONFLICTS}" ]; then
+            echo "merge_status=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "merge_status=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update merge-conflict issue
+        if: steps.conflict_check.outputs.merge_status == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_TITLE: Upstream sync conflict
+          UPSTREAM_COMMIT: ${{ steps.fetch_upstream.outputs.upstream_head }}
+        run: |
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          ISSUE_SEARCH="in:title ${ISSUE_TITLE}"
+          ISSUE_NUMBER=$(gh issue list --search "${ISSUE_SEARCH}" --state open --json number --jq '.[0].number // empty')
+          BODY_FILE=$(mktemp)
+          {
+            printf 'Automatic upstream sync could not merge commit `%s`.\n\n' "${UPSTREAM_COMMIT}"
+            printf 'Conflicted shared files:\n'
+            printf '%s\n' "${CONFLICTS}"
+          } > "${BODY_FILE}"
+          if [ -n "${ISSUE_NUMBER}" ]; then
+            gh issue comment "${ISSUE_NUMBER}" --body-file "${BODY_FILE}"
+          else
+            gh issue create --title "${ISSUE_TITLE}" --body-file "${BODY_FILE}"
+          fi
+          rm -f "${BODY_FILE}"
           exit 1
 
       - name: Commit upstream merge
-        if: steps.upstream_merge.outputs.merge_status == '0'
+        if: env.UPDATE_COUNT != '0' && steps.conflict_check.outputs.merge_status == '0'
         run: |
-          if [ -z "${STAGING_BRANCH:-}" ]; then exit 0; fi
           git add -A
           git -c user.name='Mukhlis' -c user.email='mukhlis@local' commit -m "Sync upstream ${UPSTREAM_HEAD}"
 
       - name: Setup Node
-        if: steps.upstream_merge.outputs.merge_status == '0'
-        uses: actions/setup-node@v4
+        if: env.SHOULD_BUILD == 'true'
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: Setup pnpm
-        if: steps.upstream_merge.outputs.merge_status == '0'
+        if: env.SHOULD_BUILD == 'true'
         uses: pnpm/action-setup@v4
         with:
           version: 12.11.2
           run_install: true
 
       - name: Install webOS CLI
-        if: steps.upstream_merge.outputs.merge_status == '0'
+        if: env.SHOULD_BUILD == 'true'
         run: npm install -g @webos-tools/cli
 
       - name: Test and package
-        if: steps.upstream_merge.outputs.merge_status == '0'
+        if: env.SHOULD_BUILD == 'true'
         run: |
           pnpm test
           pnpm typecheck
           pnpm build:webos
           rm -rf release-webos
           ares-package app/dist-webos -o release-webos
-          git push origin "HEAD:${STAGING_BRANCH}"
+
+      - name: Fast-forward main and clean staging branch
+        if: env.SHOULD_BUILD == 'true' && env.UPDATE_COUNT != '0'
+        run: |
+          git switch main
+          git merge --ff-only "${STAGING_BRANCH}"
+          git push origin main
+          git branch -D "${STAGING_BRANCH}"
 
       - name: Create release
-        if: steps.upstream_merge.outputs.merge_status == '0'
+        if: env.SHOULD_BUILD == 'true'
         env:
-          GH_TOKEN_VALUE: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: webos-sync-${{ github.run_id }}
         run: |
-          export GH_TOKEN="${GH_TOKEN_VALUE}"
           gh release create "${RELEASE_TAG}" release-webos/com.bitchord.webos_1.0.0_all.ipk --title "BitChord webOS ${RELEASE_TAG}" --notes "Automatic webOS package built from upstream ${UPSTREAM_HEAD}"
