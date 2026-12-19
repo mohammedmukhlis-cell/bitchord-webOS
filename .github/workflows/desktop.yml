@@ -3,8 +3,8 @@ name: Desktop
 # BitChord for Windows, macOS and Linux (Electron). Each OS builds on its own
 # runner, since installers are best made on the system they're for.
 #
-# - Pushes to main and pull requests: build all three and keep the installers
-#   as workflow artifacts (Actions → the run → Artifacts).
+# - Pull requests: build all three and keep the installers as workflow
+#   artifacts (Actions → the run → Artifacts).
 # - Run workflow (workflow_dispatch): the same, on any branch, plus
 #   SHA256SUMS and build provenance attestations.
 # - A published GitHub release: the same, versioned from its tag (v1.10 →
@@ -12,8 +12,6 @@ name: Desktop
 #   SHA256SUMS are attached to that release. Files the release already has
 #   are never replaced, so their download counts stay.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
   release:
