@@ -17,7 +17,7 @@ export const LIBRARY_SECTIONS = {
 export type LibrarySection = keyof typeof LIBRARY_SECTIONS;
 
 export function isLibrarySection(value: string): value is LibrarySection {
-  return Object.hasOwn(LIBRARY_SECTIONS, value);
+  return Object.prototype.hasOwnProperty.call(LIBRARY_SECTIONS, value);
 }
 
 /** YouTube's "Liked Music" auto-playlist. */

@@ -1,0 +1,19 @@
+# BitChord webOS
+
+Build from the repository root:
+
+```bash
+pnpm install
+pnpm build:webos
+pnpm pack:ipk
+```
+
+The app uses a separate `HashRouter` and loads all assets relative to `index.html`.
+Configure the proxy server in the webOS Settings page. A proxy is required for addon API and media requests because `file://` webOS origins cannot use normal CORS.
+
+The LG TV can be sideloaded with:
+
+```bash
+ares-package dist-webos -o release-webos
+scp release-webos/com.bitchord.webos_1.0.0_all.ipk root@<TV_IP>:/tmp/
+```

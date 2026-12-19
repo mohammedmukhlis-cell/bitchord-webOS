@@ -1,0 +1,14 @@
+# BitChord webOS proxy
+
+Run on the LAN or a private VPN:
+
+```bash
+PROXY_BEARER_TOKEN='replace-me' \
+PROXY_ALLOWED_HOSTS='youtube.com,music.youtube.com,googlevideo.com,googleapis.com' \
+docker build -t bitchord-webos-proxy .
+docker run --rm -p 8787:8787 \
+  -e PROXY_BEARER_TOKEN \
+  -e PROXY_ALLOWED_HOSTS bitchord-webos-proxy
+```
+
+The proxy forwards `GET /proxy?url=<encoded-url>&token=<bearer-token>`, including `Range` requests. Without `PROXY_BEARER_TOKEN`, authentication is disabled. Allowed hosts are comma-separated suffixes; set `PROXY_ALLOWED_HOSTS=*` to allow every HTTPS host.

@@ -431,11 +431,11 @@ export function parseGeniusHtml(html: string): LyricLine[] {
   for (const raw of cleaned.split('\n')) {
     const t = raw.trim().replace(/\d*Embed\s*$/i, '').trim();
     if (!t) {
-      if (out.length && out.at(-1)!.text) out.push(line(0, ''));
+      if (out.length && out[out.length - 1]!.text) out.push(line(0, ''));
     } else out.push(line(0, decodeEntities(t)));
   }
   while (out.length && !out[0]!.text) out.shift();
-  while (out.length && !out.at(-1)!.text) out.pop();
+  while (out.length && !out[out.length - 1]!.text) out.pop();
   return out;
 }
 

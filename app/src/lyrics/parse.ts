@@ -204,7 +204,7 @@ export function parseEnhancedLrc(lrc: string): LyricLine[] {
       if (text) lines.push(line(row.timeMs, text));
       return;
     }
-    const last = row.words.at(-1)!;
+    const last = row.words[row.words.length - 1]!;
     const lineEnd = rows[index + 1]?.timeMs ?? stamp(last[1]!, last[2]!, last[3]!) + TAIL_MS;
     const runs: TimedRun[] = row.words.map((m, i) => {
       const next = row.words[i + 1];
@@ -366,7 +366,7 @@ export function unwrap(raw: string): string | null {
   let value = raw.replace(/﻿/g, '').trim();
   if (value.startsWith('```')) {
     const lines = value.split('\n').slice(1);
-    if (lines.at(-1)?.trim() === '```') lines.pop();
+    if (lines[lines.length - 1]?.trim() === '```') lines.pop();
     value = lines.join('\n').trim();
   }
   if (!value) return null;

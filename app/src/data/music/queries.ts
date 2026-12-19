@@ -175,13 +175,13 @@ export async function drainPlaylist(
       try {
         while (keepers.size > 0 && [...keepers].some((fn) => fn())) {
           const data = queryClient.getQueryData<InfiniteData<PlaylistChunk, PlaylistPageParam>>(key);
-          const last = data?.pages.at(-1);
+          const last = data?.pages[data.pages.length - 1];
           if (!last?.next) break;
           const nextPage = await last.next();
           if (![...keepers].some((fn) => fn())) break;
           queryClient.setQueryData<InfiniteData<PlaylistChunk, PlaylistPageParam>>(key, (old) => {
             if (!old) return old;
-            if (old.pages.at(-1)?.next !== last.next) return old;
+            if (old.pages[old.pages.length - 1]?.next !== last.next) return old;
             return {
               pages: [...old.pages, { header: null, tracks: nextPage.data, next: nextPage.next }],
               pageParams: [...old.pageParams, last.next],

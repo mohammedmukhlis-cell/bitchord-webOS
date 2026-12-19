@@ -8,6 +8,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
 import { useConnect } from '@/connect/session';
 import { settingsUi } from './settingsStyles';
+import { getWebOSProxyToken, getWebOSProxyUrl, setWebOSProxyConfig } from '@/utils/webosProxy';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
   return (
@@ -71,6 +72,9 @@ const COLOPHON_LINKS = [
 export default function SettingsPage() {
   const party = useParty();
   const [query, setQuery] = useState('');
+  const [proxyUrl, setProxyUrl] = useState(() => getWebOSProxyUrl());
+  const [proxyToken, setProxyToken] = useState(() => getWebOSProxyToken());
+  const [proxySaved, setProxySaved] = useState(false);
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
@@ -116,6 +120,45 @@ export default function SettingsPage() {
             )}
           </form>
         </div>
+
+        {config.webOS && (
+          <section className={`${settingsUi.group} mb-4`} aria-labelledby="webos-proxy-heading">
+            <h2 id="webos-proxy-heading" className="px-3 pt-3 pb-2 type-caption-1 text-secondary">webOS Proxy</h2>
+            <label className="block px-3 pb-3">
+              <span className="mb-1 block type-caption-1 text-secondary">Proxy / Server URL</span>
+              <input
+                type="url"
+                value={proxyUrl}
+                onChange={(event) => setProxyUrl(event.currentTarget.value)}
+                placeholder="http://192.168.1.10:8787"
+                className="h-10 w-full rounded-lg border border-search-border bg-page px-3 type-body text-primary"
+              />
+            </label>
+            <label className="block px-3 pb-3">
+              <span className="mb-1 block type-caption-1 text-secondary">Bearer Token</span>
+              <input
+                type="password"
+                value={proxyToken}
+                onChange={(event) => setProxyToken(event.currentTarget.value)}
+                placeholder="Optional"
+                className="h-10 w-full rounded-lg border border-search-border bg-page px-3 type-body text-primary"
+              />
+            </label>
+            <div className="px-3 pb-3">
+              <button
+                type="button"
+                className="h-10 rounded-lg bg-key px-4 type-body text-page"
+                onClick={() => {
+                  setWebOSProxyConfig(proxyUrl, proxyToken);
+                  setProxySaved(true);
+                  window.setTimeout(() => setProxySaved(false), 2000);
+                }}
+              >
+                {proxySaved ? 'Saved' : 'Save'}
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Accounts */}
         {(accountMatch || listenTogetherMatch || connectMatch) && (

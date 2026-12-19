@@ -2,6 +2,8 @@ import { BridgeCallError } from '@bitchord/shared/bridge';
 import { getBridge } from '@/extension/bridge';
 import { trackLog } from '@/playback/trackLog';
 import { parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
+import { config } from '@/config';
+import { getWebOSProxyToken, getWebOSProxyUrl } from '@/utils/webosProxy';
 
 /**
  * One addon server, and every question this app asks it (AddonClient.kt).
@@ -214,6 +216,37 @@ export class AddonClient {
 
   /** One GET through the main process, with the addon's own back-pressure honoured. */
   private async fetchJson(url: string): Promise<unknown> {
+    if (config.webOS) {
+      const proxy = getWebOSProxyUrl();
+      if (!proxy) throw new AddonUnavailable('Set a Proxy / Server URL in Settings');
+      const target = new URL(`${proxy.replace(/\/+$/, '')}/proxy`);
+      target.searchParams.set('url', url);
+      const token = getWebOSProxyToken();
+      if (token) target.searchParams.set('token', token);
+      for (let attempt = 0; ; attempt++) {
+        const wait = this.quietUntil - Date.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        try {
+          const response = await fetch(target.toString(), { credentials: 'omit' });
+          const status = response.status;
+          if (status >= 200 && status < 300) {
+            try {
+              return await response.json() as unknown;
+            } catch {
+              throw new AddonRejected('The addon didn’t answer with JSON');
+            }
+          }
+          if (status === 404) throw new AddonNotFound();
+          if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
+          if (status !== 429) throw new AddonRejected(`HTTP ${status}`);
+          if (attempt >= MAX_RETRIES) throw new AddonUnavailable('This addon is rate limiting BitChord');
+          this.quietUntil = Date.now() + Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS << attempt);
+        } catch (error) {
+          if (error instanceof AddonRejected || error instanceof AddonNotFound || error instanceof AddonUnavailable) throw error;
+          throw new AddonUnavailable(error instanceof Error ? error.message : 'Proxy request failed');
+        }
+      }
+    }
     const bridge = getBridge();
     if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
     for (let attempt = 0; ; attempt++) {

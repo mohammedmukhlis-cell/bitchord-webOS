@@ -1,4 +1,5 @@
 import { config } from '@/config';
+import { proxyUrl } from '@/utils/webosProxy';
 
 /**
  * An addon's media URL as the player fetches it. On the desktop app,
@@ -10,6 +11,7 @@ import { config } from '@/config';
 export const MEDIA_SCHEME = 'bitchord-media';
 
 export function proxied(url: string): string {
+  if (config.webOS) return proxyUrl(url);
   if (!config.desktop || !url.startsWith('https://')) return url;
   return `${MEDIA_SCHEME}://${url.slice('https://'.length)}`;
 }

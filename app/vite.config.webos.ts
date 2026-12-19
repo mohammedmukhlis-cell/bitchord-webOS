@@ -1,0 +1,132 @@
+import { fileURLToPath, URL } from 'node:url';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { transform } from 'lightningcss';
+import { transformSync as transformJs } from 'esbuild';
+
+function flattenCssAtLayers(code: string): string {
+  let output = code.replace(/@layer\s+[A-Za-z0-9_, -]+;/g, '');
+  for (;;) {
+    const match = /@layer\s+[A-Za-z0-9_-]+\s*\{/.exec(output);
+    if (!match) break;
+    const open = match.index + match[0].length - 1;
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < output.length; i++) {
+      if (output[i] === '{') depth++;
+      if (output[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    if (close < 0) break;
+    output = output.slice(0, match.index) + output.slice(open + 1, close) + output.slice(close + 1);
+  }
+  return output;
+}
+
+function replaceColorMix(code: string): string {
+  let output = code;
+  while (output.includes('color-mix(')) {
+    const start = output.indexOf('color-mix(');
+    let depth = 0;
+    let end = -1;
+    for (let i = start; i < output.length; i++) {
+      if (output[i] === '(') depth++;
+      if (output[i] === ')') {
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    output = output.slice(0, start) + 'transparent' + output.slice(end + 1);
+  }
+  return output;
+}
+
+function replaceHasSelectors(code: string): string {
+  let output = code;
+  while (output.includes(':has(')) {
+    const start = output.indexOf(':has(');
+    let depth = 0;
+    let end = -1;
+    for (let i = start; i < output.length; i++) {
+      if (output[i] === '(') depth++;
+      if (output[i] === ')') {
+        depth--;
+        if (depth === 0) {
+          end = i;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    output = output.slice(0, start) + ':not(.never)' + output.slice(end + 1);
+  }
+  return output;
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'copy-webos-package',
+      closeBundle() {
+        const outDir = fileURLToPath(new URL('./dist-webos/', import.meta.url));
+        mkdirSync(outDir, { recursive: true });
+        const webosDir = fileURLToPath(new URL('../webos/', import.meta.url));
+        for (const name of ['appinfo.json', 'icon.png', 'largeIcon.png']) {
+          copyFileSync(fileURLToPath(new URL(`../webos/${name}`, import.meta.url)), `${outDir}/${name}`);
+        }
+        const assetsDir = `${outDir}/assets`;
+        for (const name of readdirSync(assetsDir)) {
+          if (name.endsWith('.js')) {
+            const filename = `${assetsDir}/${name}`;
+            const source = readFileSync(filename, 'utf8');
+            const transformed = transformJs(source, {
+              target: 'es2019',
+              format: 'esm',
+              minify: false,
+              legalComments: 'none',
+            });
+            writeFileSync(filename, transformed.code);
+          }
+          if (!name.endsWith('.css')) continue;
+          const filename = `${assetsDir}/${name}`;
+          const result = transform({
+            filename,
+            code: readFileSync(filename),
+            targets: { chrome: 87 << 16 },
+            minify: true,
+          });
+          const downgraded = replaceHasSelectors(replaceColorMix(flattenCssAtLayers(result.code.toString())));
+          writeFileSync(filename, downgraded);
+        }
+      },
+    },
+  ],
+  define: {
+    DEV_EXTENSION_ID: JSON.stringify(''),
+  },
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  build: {
+    target: 'chrome87',
+    outDir: 'dist-webos',
+    emptyOutDir: true,
+  },
+  optimizeDeps: { exclude: ['essentia.js'] },
+  worker: { format: 'es' },
+});

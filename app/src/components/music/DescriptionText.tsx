@@ -59,7 +59,7 @@ export function parseDescriptionParts(text: string): DescriptionPart[] {
 
     let before = text.slice(lastIndex, start);
     let after = trailing;
-    const openWrapper = before.at(-1);
+    const openWrapper = before[before.length - 1];
     const closeWrapper = after[0];
     if ((openWrapper === '(' && closeWrapper === ')') || (openWrapper === '[' && closeWrapper === ']')) {
       before = before.slice(0, -1);

@@ -55,7 +55,7 @@ export const hasKnownEnd = (l: LyricLine) => l.words.length > 0 || l.sungUntilMs
 
 /** When the last word finishes, or the stated end, or the start; the answering vocal counts. */
 export function endMs(l: LyricLine): number {
-  const lead = l.words.at(-1)?.endMs ?? l.sungUntilMs ?? l.timeMs;
+  const lead = l.words[l.words.length - 1]?.endMs ?? l.sungUntilMs ?? l.timeMs;
   return Math.max(lead, l.background ? endMs(l.background) : lead);
 }
 
@@ -125,7 +125,7 @@ export function normalizedSyllables(parts: LyricSyllable[], text: string): Lyric
   // that snaps to the word's end belongs to the last span, so its timing joins it.
   const grouped: { startChar: number; startMs: number; endMs: number }[] = [];
   for (const part of usable) {
-    const last = grouped.at(-1);
+    const last = grouped[grouped.length - 1];
     if (last && (last.startChar === part.startChar || part.startChar >= length)) {
       last.startMs = Math.min(last.startMs, part.startMs);
       last.endMs = Math.max(last.endMs, part.endMs);
@@ -180,7 +180,7 @@ export function wordsFromRuns(runs: TimedRun[], spacingIsExplicit = false): Lyri
       continue;
     }
     const joins =
-      glue && current.length > 0 && !isWhitespace(run.raw[0]) && !UNSPACED.test(current.at(-1)!) && !UNSPACED.test(content[0]!);
+      glue && current.length > 0 && !isWhitespace(run.raw[0]) && !UNSPACED.test(current[current.length - 1]!) && !UNSPACED.test(content[0]!);
     if (!joins) flush();
     if (!current) {
       start = run.startMs;
@@ -191,7 +191,7 @@ export function wordsFromRuns(runs: TimedRun[], spacingIsExplicit = false): Lyri
     const runEnd = Math.max(run.startMs, run.endMs);
     parts.push({ startMs: run.startMs, endMs: runEnd, startChar: from, endChar: current.length });
     end = Math.max(end, runEnd);
-    if (!glue || isWhitespace(run.raw.at(-1))) flush();
+    if (!glue || isWhitespace(run.raw[run.raw.length - 1])) flush();
   }
   flush();
   return words;

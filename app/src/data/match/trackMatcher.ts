@@ -302,7 +302,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
 
   let words = text.split(WORD_SPLIT).map(strip).filter((w) => w.length > 0 && !JOINING_WORDS.has(w));
   while (words.length > 1) {
-    const last = words.at(-1)!;
+    const last = words[words.length - 1]!;
     if (TRAILING_NOISE.has(last)) words = words.slice(0, -1);
     else if (TRAILING_TAKES.has(last)) {
       versions.add(last);

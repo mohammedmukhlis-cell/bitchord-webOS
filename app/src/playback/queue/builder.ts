@@ -77,7 +77,7 @@ export function extendStation(
 ): Track[] {
   const taken = [...existing];
   const perArtist = new Map<string, number>();
-  const last = existing.at(-1);
+  const last = existing[existing.length - 1];
   const seedArtists = last ? artistSet(artistLine(last)) : new Set<string>();
   const out: Track[] = [];
 

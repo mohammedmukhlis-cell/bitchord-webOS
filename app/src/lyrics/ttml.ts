@@ -49,7 +49,9 @@ export function writeTtml(lines: LyricLine[], language = 'en'): string {
     if (!timed) return `<p${agent}>${escape(l.text)}</p>`;
     const next = sung[index + 1]?.timeMs;
     if (l.words.length) {
-      const lastEnd = Math.max(l.words.at(-1)!.endMs, l.background?.words.at(-1)?.endMs ?? 0);
+      const lastWord = l.words[l.words.length - 1];
+      const lastBackground = l.background?.words[l.background.words.length - 1];
+      const lastEnd = Math.max(lastWord!.endMs, lastBackground?.endMs ?? 0);
       const background = l.background?.words.length
         ? ` <span ttm:role="x-bg">${spansOf(l.background.words)}</span>`
         : '';

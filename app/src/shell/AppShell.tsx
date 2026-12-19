@@ -27,6 +27,8 @@ import { SoftwareUpdateHost } from './UpdateDialog';
 import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
 import { useRouteMemoryAndScroll } from './navigationMemory';
+import { initWebOSRemote } from '@/utils/webosNav';
+import { usePlayer } from '@/state/player';
 
 const mobile = isMobileBrowser();
 
@@ -46,6 +48,21 @@ function FullScreenHost() {
 }
 export function AppShell() {
   const navigate = useNavigate();
+  useEffect(() => initWebOSRemote({
+    onBack: () => {
+      if (window.location.hash === '#/home' || window.location.hash === '' || window.location.hash === '#/') {
+        return;
+      }
+      navigate(-1);
+    },
+    onPlayPause: () => usePlayer.getState().togglePlay(),
+    onNext: () => usePlayer.getState().next(),
+    onPrev: () => usePlayer.getState().previous(),
+    onStop: () => {
+      const state = usePlayer.getState();
+      if (state.status === 'playing' || state.status === 'buffering') state.togglePlay();
+    },
+  }), [navigate]);
   useKeyboardShortcuts();
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.

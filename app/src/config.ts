@@ -1,5 +1,6 @@
 /** Build-time configuration, from Vite's `VITE_*` environment variables. */
 export const config = {
+  webOS: typeof window !== 'undefined' && 'webOSSystem' in window,
   /** Pinned in development by the manifest `key` (extension/wxt.config.ts). */
   chromiumExtensionId: import.meta.env.VITE_EXTENSION_ID_CHROMIUM || DEV_EXTENSION_ID,
   /** The extension packages (extension: `pnpm package` copies them into public/downloads). */
