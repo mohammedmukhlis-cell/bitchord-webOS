@@ -77,6 +77,7 @@ jobs:
           rm -rf /tmp/bitchord-webos-owned
           mkdir -p /tmp/bitchord-webos-owned
           cp -a webos proxy /tmp/bitchord-webos-owned/
+          cp -a README.md /tmp/bitchord-webos-owned/
           mkdir -p /tmp/bitchord-webos-owned/app/src/extension /tmp/bitchord-webos-owned/app/src/utils /tmp/bitchord-webos-owned/app
           cp -a app/vite.config.webos.ts /tmp/bitchord-webos-owned/app/
           cp -a app/src/extension/webosBridge.ts /tmp/bitchord-webos-owned/app/src/extension/
@@ -99,10 +100,11 @@ jobs:
           rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
           mkdir -p app/src/extension app/src/utils
           cp -a /tmp/bitchord-webos-owned/webos /tmp/bitchord-webos-owned/proxy .
+          cp -a /tmp/bitchord-webos-owned/README.md README.md
           cp -a /tmp/bitchord-webos-owned/app/vite.config.webos.ts app/
           cp -a /tmp/bitchord-webos-owned/app/src/extension/webosBridge.ts app/src/extension/
           cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts app/src/utils/
-          git add -- webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
+          git add -- README.md webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
 
       - name: Check unresolved shared-file conflicts
         id: conflict_check
