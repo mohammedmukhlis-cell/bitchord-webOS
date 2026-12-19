@@ -85,7 +85,7 @@ Requirements: Node.js 22, pnpm 12, and the webOS CLI (`npm install -g @webos-too
 ```bash
 pnpm install
 pnpm build:webos
-ares-package app/dist-webos -o release-webos
+ares-package --no-minify app/dist-webos -o release-webos
 ```
 
 The package is written to `release-webos/com.bitchord.webos_1.0.0_all.ipk`.

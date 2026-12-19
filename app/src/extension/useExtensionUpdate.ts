@@ -4,7 +4,7 @@ import { useExtension } from './useExtension';
 
 /** Where a published zip is served: the site's downloads folder, its name escaped (it has spaces and brackets). */
 export function downloadUrl(name: string): string {
-  if (config.webOS || location.origin === 'null') return name;
+  if (config.webOS || location.protocol === 'file:' || location.origin === 'null') return name;
   return new URL(encodeURIComponent(name), new URL(config.extensionManifestUrl, location.origin)).toString();
 }
 
@@ -20,6 +20,10 @@ export type ExtensionUpdate =
   | { state: 'current'; latest: PublishedExtension }
   | { state: 'available'; installed: string; latest: PublishedExtension };
 
+function canFetchPublished(): boolean {
+  return !config.webOS && location.protocol !== 'file:' && location.origin !== 'null';
+}
+
 /** Numeric dot-separated comparison, which is all a manifest version can be. */
 export function compareVersions(a: string, b: string): number {
   const left = a.split('.').map(Number);
@@ -32,6 +36,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 async function fetchPublished(): Promise<PublishedExtension | null> {
+  if (!canFetchPublished()) return null;
   const response = await fetch(config.extensionManifestUrl, { cache: 'no-store' });
   if (!response.ok) return null;
   const body = (await response.json()) as Partial<PublishedExtension>;
@@ -46,16 +51,17 @@ async function fetchPublished(): Promise<PublishedExtension | null> {
  * reloads the extension.
  */
 export function usePublishedExtension(): PublishedExtension | null {
-  return (
-    useQuery({
-      queryKey: ['extension', 'published'],
-      queryFn: fetchPublished,
-      staleTime: 60_000,
-      refetchInterval: 5 * 60_000,
-      refetchOnWindowFocus: true,
-      retry: false,
-    }).data ?? null
-  );
+  const enabled = canFetchPublished();
+  const query = useQuery({
+    queryKey: ['extension', 'published'],
+    queryFn: fetchPublished,
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  return enabled ? query.data ?? null : null;
 }
 
 export function useExtensionUpdate(): ExtensionUpdate {

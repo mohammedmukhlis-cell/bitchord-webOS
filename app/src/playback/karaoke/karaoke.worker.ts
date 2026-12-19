@@ -1,4 +1,5 @@
 /** Karaoke's vocal masks, off the page's thread: one model window in, its 8-bit mask out. */
+import '@/utils/webosPolyfills';
 import { vocalMask } from '@/playback/automix/analysis/models';
 
 export interface MaskRequest {

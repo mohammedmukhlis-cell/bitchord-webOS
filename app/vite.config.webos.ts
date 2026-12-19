@@ -61,8 +61,25 @@ function replaceColorMix(code: string): string {
       }
     }
     argumentsList.push(body.slice(argumentStart).trim());
-    const operands = argumentsList.slice(1).map((operand) => operand.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim());
-    const fallback = operands.find((operand) => operand && !/^transparent$/i.test(operand)) ?? 'transparent';
+    const rawOperands = argumentsList.slice(1);
+    const transparentPattern = /^transparent(?:\s+[-+]?(?:\d*\.?\d+)%?)?$/i;
+    const transparentOperand = rawOperands.find((operand) => transparentPattern.test(operand));
+    const colorOperand = rawOperands.find((operand) => !transparentPattern.test(operand));
+    let fallback = rawOperands
+      .map((operand) => operand.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim())
+      .find((operand) => operand && !/^transparent$/i.test(operand)) ?? 'transparent';
+    const color = colorOperand?.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim();
+    if (transparentOperand && colorOperand && color === 'var(--systemPrimary)') {
+      const colorPercent = colorOperand.match(/\s+([-+]?(?:\d*\.?\d+))%$/)?.[1];
+      const transparentPercent = transparentOperand.match(/\s+([-+]?(?:\d*\.?\d+))%$/)?.[1];
+      const colorWeight =
+        colorPercent === undefined ? (transparentPercent === undefined ? 50 : 100 - Number(transparentPercent)) : Number(colorPercent);
+      const transparentWeight =
+        transparentPercent === undefined ? (colorPercent === undefined ? 50 : 100 - Number(colorPercent)) : Number(transparentPercent);
+      const totalWeight = colorWeight + transparentWeight;
+      const opacity = totalWeight === 0 ? 0 : Math.max(0, Math.min(1, colorWeight / totalWeight));
+      fallback = `rgba(255, 255, 255, ${opacity})`;
+    }
     output = output.slice(0, start) + fallback + output.slice(end + 1);
   }
   return output;

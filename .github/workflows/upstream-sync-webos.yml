@@ -175,7 +175,7 @@ jobs:
           pnpm typecheck
           pnpm build:webos
           rm -rf release-webos
-          ares-package app/dist-webos -o release-webos
+          ares-package --no-minify app/dist-webos -o release-webos
 
       - name: Fast-forward main and clean staging branch
         if: env.SHOULD_BUILD == 'true' && env.UPDATE_COUNT != '0'

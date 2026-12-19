@@ -12,6 +12,7 @@
  * after, in their own worker (models.worker.ts), so the two heaps are never
  * held at once.
  */
+import '@/utils/webosPolyfills';
 import { EssentiaWASM } from 'essentia.js/dist/essentia-wasm.es.js';
 import Essentia from 'essentia.js/dist/essentia.js-core.es.js';
 import { fitGrid, normalizeTempo, findDownbeat } from './beatgrid';

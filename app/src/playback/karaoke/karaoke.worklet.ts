@@ -4,6 +4,7 @@
  * slider's level, and anchors tying the element's time to the context's, from which each
  * block's track time is worked out; a seek is just an anchor that jumps.
  */
+import '@/utils/webosPolyfills';
 import { VocalCut } from './dsp';
 import { MaskStore } from './masks';
 

@@ -14,6 +14,6 @@ Configure the proxy server in the webOS Settings page. A proxy is required for a
 The LG TV can be sideloaded with:
 
 ```bash
-ares-package dist-webos -o release-webos
+ares-package --no-minify dist-webos -o release-webos
 scp release-webos/com.bitchord.webos_1.0.0_all.ipk root@<TV_IP>:/tmp/
 ```

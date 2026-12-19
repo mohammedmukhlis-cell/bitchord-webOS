@@ -13,6 +13,7 @@
  * Copyright (C) 2026 David Finnegan, AGPL-3.0-only: see ../LICENSE and ../NOTICE.md.
  * The models: see models.ts for their origin and licence (AGPL-3.0, Orchard).
  */
+import '@/utils/webosPolyfills';
 import { fitGrid, normalizeTempo } from './beatgrid';
 import type { AnalysisResult, AnalyzeResponse } from './analysis.worker';
 import { trackBeats, vocalCurve, VOCAL_FPS, type ModelGrid } from './models';
