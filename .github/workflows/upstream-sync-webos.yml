@@ -191,4 +191,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: webos-sync-${{ github.run_id }}
         run: |
-          gh release create "${RELEASE_TAG}" release-webos/com.bitchord.webos_1.0.0_all.ipk --title "BitChord webOS ${RELEASE_TAG}" --notes "Automatic webOS package built from upstream ${UPSTREAM_HEAD}"
+          gh release create "${RELEASE_TAG}" release-webos/com.bitchord.webos_1.0.0_all.ipk --repo "${REPOSITORY}" --title "BitChord webOS ${RELEASE_TAG}" --notes "Automatic webOS package built from upstream ${UPSTREAM_HEAD}"
