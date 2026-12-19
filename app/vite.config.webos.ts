@@ -111,7 +111,8 @@ export default defineConfig({
             const filename = `${assetsDir}/${name}`;
             const source = readFileSync(filename, 'utf8');
             const transformed = transformJs(source, {
-              target: 'es2019',
+              target: 'chrome87',
+              supported: { 'import-meta': true, 'logical-assignment': false },
               format: 'esm',
               minify: true,
               legalComments: 'none',
@@ -142,6 +143,7 @@ export default defineConfig({
     target: 'chrome87',
     outDir: 'dist-webos',
     emptyOutDir: true,
+    modulePreload: false,
   },
   optimizeDeps: { exclude: ['essentia.js'] },
   worker: { format: 'es' },

@@ -4,6 +4,7 @@ import { useExtension } from './useExtension';
 
 /** Where a published zip is served: the site's downloads folder, its name escaped (it has spaces and brackets). */
 export function downloadUrl(name: string): string {
+  if (config.webOS || location.origin === 'null') return name;
   return new URL(encodeURIComponent(name), new URL(config.extensionManifestUrl, location.origin)).toString();
 }
 
