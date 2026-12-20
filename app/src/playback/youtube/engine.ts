@@ -379,9 +379,9 @@ export class YouTubeEngine {
   constructor(audio: HTMLAudioElement) {
     this.audio = audio;
     // Opus (itag 251) when the browser can decode it in MSE, AAC (140)
-    // otherwise, which is Safari: unsupported, but it must not crash.
+    // otherwise; LG webOS prefers hardware-decoded MP4/AAC over software Opus.
     const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
-    this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
+    this.preferredCodecs = config.webOS ? (opus ? ['mp4a', 'opus'] : ['mp4a']) : (opus ? ['opus', 'mp4a'] : ['mp4a']);
   }
 
   private async ensurePlayer(): Promise<shaka.Player> {
@@ -408,10 +408,10 @@ export class YouTubeEngine {
       // the body built at 0.4s). With no Shaka-level retries, the failure
       // callback restarts streaming instead, which builds a fresh request.
       streaming: {
-        bufferingGoal: 45,
+        bufferingGoal: config.webOS ? 20 : 45,
         rebufferingGoal: 0.5,
         stallSkip: 0,
-        bufferBehind: 30,
+        bufferBehind: config.webOS ? 15 : 30,
         retryParameters: { maxAttempts: 1, baseDelay: 1000, backoffFactor: 1, fuzzFactor: 0.5, timeout: 30_000 },
         // A refusal is handled by moving to the next client (onShakaError);
         // retrying it would only collect more 403s.

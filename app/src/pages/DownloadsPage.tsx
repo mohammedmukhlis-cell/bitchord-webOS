@@ -314,7 +314,7 @@ function DownloadsHeroArt({
         </div>
       )}
       {collage.length >= 4 ? (
-        <div className="grid aspect-square w-full grid-cols-2 grid-rows-2 overflow-hidden rounded-artwork-lg bg-quinary artwork-stroke">
+        <div className="artwork-collage grid aspect-square w-full grid-cols-2 grid-rows-2 overflow-hidden rounded-artwork-lg bg-quinary artwork-stroke">
           {collage.map((src, i) => (
             <Artwork key={`${src}-${i}`} src={src} displayWidth={300} radius="0px" className="rounded-none!" eager />
           ))}
@@ -325,7 +325,7 @@ function DownloadsHeroArt({
         </div>
       ) : (
         <div
-          className="grid aspect-square w-full place-items-center overflow-hidden rounded-artwork-lg bg-[linear-gradient(145deg,color-mix(in_srgb,var(--keyColor)_24%,var(--systemQuinary)),var(--systemQuinary))] artwork-stroke"
+          className="webos-aspect-square grid aspect-square w-full place-items-center overflow-hidden rounded-artwork-lg bg-[linear-gradient(145deg,color-mix(in_srgb,var(--keyColor)_24%,var(--systemQuinary)),var(--systemQuinary))] artwork-stroke"
           aria-hidden="true"
         >
           <div className="grid size-22 place-items-center rounded-full border border-white/15 bg-white/10 text-primary shadow-lg backdrop-blur-md">

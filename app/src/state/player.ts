@@ -1,5 +1,6 @@
 import type { DetectedExtension } from '@bitchord/shared/bridge';
 import { create } from 'zustand';
+import { config } from '@/config';
 import type { Track } from '@/data/music/types';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { artworkAtPixels } from '@/lib/artwork';
@@ -373,8 +374,14 @@ function getDecks(): Promise<Deck[]> {
       const audio = new Audio();
       audio.preload = 'auto';
       // Media from another origin is silent inside an AudioContext unless it
-      // is fetched with CORS (prompt §6, the Web Audio caveat).
-      audio.crossOrigin = 'anonymous';
+      // is fetched with CORS (prompt §6, the Web Audio caveat). webOS keeps a
+      // single direct hardware pipeline without Web Audio routing.
+      if (!config.webOS) audio.crossOrigin = 'anonymous';
+      if (config.webOS && typeof document !== 'undefined' && document.body) {
+        audio.setAttribute('aria-hidden', 'true');
+        audio.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
+        document.body.appendChild(audio);
+      }
       const engine = new YouTubeEngine(audio);
       const deck: Deck = { engine, audio, gain: 1 };
       engine.onFatal = (videoId, message) => {
@@ -488,6 +495,7 @@ let holding = false;
 
 /** Builds the Web Audio graph and the mix loop over the decks, once. */
 function ensureAutomix(): Promise<AutomixGraph | null> {
+  if (config.webOS) return Promise.resolve(null);
   const all = decks;
   if (!all) return Promise.resolve(null);
   graphPromise ??= import('@/playback/automix').then(({ createAutomixGraph, analyzer }) => {
@@ -666,6 +674,10 @@ function playDeckAudio(audio: HTMLAudioElement): Promise<void> {
 
 /** Starts or stops the mix loop to match the setting; the first start builds the graph. */
 function syncAutomix() {
+  if (config.webOS) {
+    automixDeferred = false;
+    return;
+  }
   const { automix, status } = usePlayer.getState();
   automixDeferred = false;
   // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
@@ -1434,7 +1446,11 @@ async function startAt(
     const all = await decksReady;
     if (token !== loadToken || remote()) return;
     const deck = all[active]!;
-    all[1 - active]!.engine.stop().catch(() => {});
+    if (config.webOS) {
+      await all[1 - active]!.engine.stop().catch(() => {});
+    } else {
+      all[1 - active]!.engine.stop().catch(() => {});
+    }
     deck.gain = 1;
     applyVolumes();
     const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
@@ -1584,6 +1600,7 @@ function currentPrefetchTarget() {
 
 function scheduleNextPrefetch() {
   clearPrefetchTimer();
+  if (config.webOS) return;
   const target = currentPrefetchTarget();
   if (!target || !decks || (!extensionReady() && !hasLocalDownload(target.entry.track.videoId))) return;
   if (nextPrefetch?.videoId === target.entry.track.videoId) return;
@@ -1874,6 +1891,7 @@ function cancelCrossfade() {
 
 /** Called as the track in front plays: within the crossfade length of its end, start the next one underneath. */
 function maybeCrossfade() {
+  if (config.webOS) return;
   const state = usePlayer.getState();
   if (!decks || fade || stopAfterTrack || state.automix || !state.crossfadeSec || state.status !== 'playing') return;
   // Karaoke cuts the front deck only, so tracks change with a straight cut while it is on.
@@ -2130,6 +2148,7 @@ async function crossfadeToBackDeck(
   loadBack: (back: Deck, initialAt: number) => Promise<LoadedTrack>,
 ): Promise<SourceMergeResult> {
   if (!decks || decks[active] !== fromDeck) return 'unavailable';
+  if (config.webOS) return 'cutover';
   // A blend or fade in flight: the caller tries again once it settles.
   if (fade || graph?.dj.mixing) return 'busy';
   // The spare deck holds Automix's next song: swap on this deck rather than evict it.
@@ -2785,7 +2804,11 @@ export async function prefetchRestoredTrack(): Promise<void> {
     const all = await decksReady;
     if (token !== loadToken || remote()) return;
     const deck = all[active]!;
-    all[1 - active]!.engine.stop().catch(() => {});
+    if (config.webOS) {
+      await all[1 - active]!.engine.stop().catch(() => {});
+    } else {
+      all[1 - active]!.engine.stop().catch(() => {});
+    }
     deck.gain = 1;
     deck.audio.muted = false;
     applyVolumes();

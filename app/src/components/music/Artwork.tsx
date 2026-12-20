@@ -14,7 +14,7 @@ interface ArtworkProps {
   eager?: boolean;
 }
 
-const frame = 'relative isolate w-full overflow-hidden bg-joe artwork-stroke [contain:layout_style_paint]';
+const frame = 'artwork-frame relative isolate w-full overflow-hidden bg-joe artwork-stroke [contain:layout_style_paint]';
 const MAX_LOADED_ARTWORK = 400;
 const loadedArtworkUrls = new Set<string>();
 
@@ -42,7 +42,12 @@ export function Artwork({ src, displayWidth, aspect = 1, radius, className, imgC
   return (
     <div
       className={className ? `${frame} ${className}` : frame}
-      style={{ ...(aspect !== undefined ? { aspectRatio: String(aspect) } : {}), borderRadius: radius }}
+      style={{
+        ...(aspect !== undefined
+          ? ({ aspectRatio: String(aspect), '--artwork-ratio': `${100 / aspect}%` } as CSSProperties)
+          : {}),
+        borderRadius: radius,
+      }}
     >
       {url && (
         <img

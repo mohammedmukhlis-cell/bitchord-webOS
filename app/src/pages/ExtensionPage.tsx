@@ -7,8 +7,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { config } from '@/config';
 import { useExtension, type ExtensionStatus } from '@/extension/useExtension';
 import { downloadUrl, useExtensionUpdate, usePublishedExtension, type PublishedExtension } from '@/extension/useExtensionUpdate';
-import { useYtAuth, type YtAuthStatus } from '@/extension/useYtAuth';
+import { useRefreshYtAuth, useSetConnected, useYtAuth, type YtAuthStatus } from '@/extension/useYtAuth';
 import { PrefetchLink } from '@/components/PrefetchLink';
+import { getWebOSProxyToken, getWebOSProxyUrl } from '@/utils/webosProxy';
 import { DiscordIntegration, SpotifyIntegration } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -111,13 +112,185 @@ export default function ExtensionPage() {
   const update = useExtensionUpdate();
   const DOWNLOADS = downloadsFor(usePublishedExtension());
   const auth = useYtAuth();
+  const refreshAuth = useRefreshYtAuth();
+  const setConnected = useSetConnected();
   const [chosen, setChosen] = useState<Browser | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [cookieInput, setCookieInput] = useState('');
+  const [cookieBusy, setCookieBusy] = useState(false);
+  const [cookieNotice, setCookieNotice] = useState<string | null>(null);
+  const [cookieError, setCookieError] = useState<string | null>(null);
   const downloads = [...DOWNLOADS].sort((a, b) => Number(b.browser === currentBrowser) - Number(a.browser === currentBrowser));
   const installedBrowser: Browser | null =
     status.state === 'present' ? (status.extension.info.browser === 'firefox' ? 'firefox' : 'chrome') : null;
   const forUpdate = DOWNLOADS.find((d) => d.browser === (installedBrowser ?? currentBrowser))!;
   const steps = DOWNLOADS.find((d) => d.browser === chosen)?.steps;
+
+  if (config.webOS) {
+    const proxyUrl = getWebOSProxyUrl().replace(/\/+$/, '');
+    const proxyToken = getWebOSProxyToken();
+    const authPageUrl = proxyUrl
+      ? `${proxyUrl}/auth${proxyToken ? `?token=${encodeURIComponent(proxyToken)}` : ''}`
+      : '';
+    const ytState = auth.state === 'ready' ? auth.auth : null;
+
+    const callProxyAuth = async (method: 'POST' | 'DELETE', cookie?: string) => {
+      if (!proxyUrl) {
+        setCookieError('Configure your companion proxy in Settings first.');
+        return;
+      }
+      setCookieBusy(true);
+      setCookieNotice(null);
+      setCookieError(null);
+      try {
+        const target = new URL(`${proxyUrl}/auth`);
+        if (proxyToken) target.searchParams.set('token', proxyToken);
+        const res = await fetch(target.toString(), {
+          method,
+          headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+          body: method === 'POST' ? JSON.stringify({ cookie: cookie ?? '' }) : undefined,
+        });
+        const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        if (!res.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+        if (method === 'POST') setCookieInput('');
+        await refreshAuth.mutateAsync();
+        setCookieNotice(method === 'POST' ? 'Saved YouTube Music session on companion proxy.' : 'Signed out on companion proxy.');
+      } catch (err) {
+        setCookieError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setCookieBusy(false);
+      }
+    };
+
+    return (
+      <div className={settingsUi.centered}>
+        <PageHeader title="YouTube Music Sign-In" back fallback="/settings" />
+        <div className={settingsUi.body}>
+          <section className={settingsUi.group} aria-live="polite">
+            <div className={settingsUi.row}>
+              <span>Companion proxy</span>
+              <span className={settingsUi.value}>
+                {status.state === 'checking' && 'Checking…'}
+                {status.state === 'missing' && (proxyUrl ? 'Unreachable' : 'Not configured')}
+                {status.state === 'present' && (
+                  <>
+                    <span className={settingsUi.dot} aria-hidden="true" />
+                    Connected
+                  </>
+                )}
+              </span>
+            </div>
+            <div className={settingsUi.row}>
+              <span>YouTube Music</span>
+              <span className={settingsUi.value}>
+                {youtubeStatus(auth) ?? (status.state === 'checking' ? 'Checking…' : 'Not connected')}
+              </span>
+            </div>
+            {ytState?.active && (
+              <div className={settingsUi.row}>
+                <span>Channel</span>
+                <span className={settingsUi.value}>
+                  {ytState.active.name}
+                  {ytState.active.handle ? ` (${ytState.active.handle})` : ''}
+                </span>
+              </div>
+            )}
+          </section>
+
+          {authPageUrl ? (
+            <>
+              <h2 className={settingsUi.sectionHeader}>Sign in from your phone or PC</h2>
+              <section className={settingsUi.group}>
+                <div className="px-4 py-3.5 type-body text-secondary">
+                  <div className="text-primary font-medium">Open this address on your phone or PC on the same Wi-Fi:</div>
+                  <div className="mt-2 select-all rounded-[10px] bg-quaternary px-3 py-2 font-mono type-callout text-primary break-all">
+                    {authPageUrl}
+                  </div>
+                  <ol className="mt-3 list-decimal ps-[18px] space-y-1">
+                    <li>Follow the steps on that page to paste your YouTube Music cookie from a browser.</li>
+                    <li>Press <strong>Check Sign-In Status</strong> below to load your account on the TV.</li>
+                  </ol>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={settingsUi.primaryButton}
+                      disabled={refreshAuth.isPending || cookieBusy || status.state !== 'present'}
+                      onClick={() => void refreshAuth.mutateAsync()}
+                    >
+                      {refreshAuth.isPending ? 'Checking…' : 'Check Sign-In Status'}
+                    </button>
+                    {ytState?.browserSignedIn && (
+                      <button
+                        type="button"
+                        className={settingsUi.secondaryButton}
+                        disabled={setConnected.isPending || cookieBusy}
+                        onClick={() => setConnected.mutate(!ytState.connected)}
+                      >
+                        {ytState.connected ? 'Disconnect' : 'Connect'}
+                      </button>
+                    )}
+                    {ytState?.browserSignedIn && (
+                      <button
+                        type="button"
+                        className={settingsUi.secondaryButton}
+                        disabled={cookieBusy}
+                        onClick={() => void callProxyAuth('DELETE')}
+                      >
+                        Sign Out
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              <h2 className={settingsUi.sectionHeader}>Or paste cookie directly</h2>
+              <section className={settingsUi.group}>
+                <form
+                  className="px-4 py-3.5 space-y-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void callProxyAuth('POST', cookieInput);
+                  }}
+                >
+                  <textarea
+                    value={cookieInput}
+                    onChange={(e) => setCookieInput(e.target.value)}
+                    placeholder="Paste Cookie header or Copy as cURL (with SAPISID)…"
+                    rows={3}
+                    className="w-full rounded-[10px] border-0 bg-quaternary px-3 py-2 font-mono type-callout text-primary outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-key/60"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="submit"
+                      className={settingsUi.primaryButton}
+                      disabled={cookieBusy || !cookieInput.trim()}
+                    >
+                      {cookieBusy ? 'Saving…' : 'Save Sign-In'}
+                    </button>
+                  </div>
+                  {cookieNotice && <p className="type-callout text-green">{cookieNotice}</p>}
+                  {cookieError && <p className="type-callout text-[#ff6b78]">{cookieError}</p>}
+                </form>
+              </section>
+            </>
+          ) : (
+            <p className={settingsUi.footer}>
+              Configure your companion proxy URL in{' '}
+              <PrefetchLink to="/settings" className={settingsUi.inlineLink}>
+                Settings
+              </PrefetchLink>{' '}
+              first.
+            </p>
+          )}
+
+          {ytState?.problem && <p className={settingsUi.footer}>YouTube Music: {ytState.problem}.</p>}
+          <p className={settingsUi.footer}>
+            Your YouTube Music cookies stay on your companion proxy on your home network and are never sent back to the TV UI.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={settingsUi.centered}>

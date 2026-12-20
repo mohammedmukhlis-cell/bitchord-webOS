@@ -46,7 +46,7 @@ export function initWebOSRemote(handlers: {
     event.preventDefault();
     const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const candidates = Array.from(document.querySelectorAll<HTMLElement>(
-      'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled],[aria-hidden="true"]),[tabindex="0"]',
+      'button:not([disabled]):not([aria-hidden="true"]),a[href]:not([aria-hidden="true"]),input:not([disabled]):not([aria-hidden="true"]),select:not([disabled]):not([aria-hidden="true"]),[tabindex="0"]:not([aria-hidden="true"])',
     )).filter((element) => {
       const rect = element.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== 'hidden';

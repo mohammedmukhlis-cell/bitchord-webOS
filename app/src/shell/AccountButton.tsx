@@ -1,6 +1,9 @@
 import { ArrowUpRight, ChevronsUpDown } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+import { PrefetchLink } from '@/components/PrefetchLink';
+import { config } from '@/config';
 import { useRefreshYtAuth, useSelectChannel, useSetConnected, useYtAuth } from '@/extension/useYtAuth';
 
 const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com/';
@@ -55,6 +58,7 @@ function Avatar({ src, name, size }: { src: string | null; name: string; size: n
  * Google's own sign-in; the extension notices the new session and this updates itself.
  */
 export function AccountButton() {
+  const navigate = useNavigate();
   const status = useYtAuth();
   const select = useSelectChannel();
   const connect = useSetConnected();
@@ -66,6 +70,14 @@ export function AccountButton() {
   const { auth } = status;
 
   if (!auth.browserSignedIn) {
+    if (config.webOS) {
+      return (
+        <PrefetchLink className={googlePill} to="/extension">
+          <GoogleIcon size={18} />
+          <span>Continue with Google</span>
+        </PrefetchLink>
+      );
+    }
     return (
       <a className={googlePill} href={SIGN_IN_URL} target="_blank" rel="noreferrer">
         <GoogleIcon size={18} />
@@ -134,11 +146,12 @@ export function AccountButton() {
           <MenuItem
             onSelect={() => {
               close();
-              window.open(SIGN_IN_URL.replace('ServiceLogin', 'AddSession'), '_blank', 'noreferrer');
+              if (config.webOS) navigate('/extension');
+              else window.open(SIGN_IN_URL.replace('ServiceLogin', 'AddSession'), '_blank', 'noreferrer');
             }}
-            trailing={<ArrowUpRight size={13} />}
+            trailing={config.webOS ? undefined : <ArrowUpRight size={13} />}
           >
-            Add Account
+            {config.webOS ? 'Manage TV Sign-In' : 'Add Account'}
           </MenuItem>
           <MenuItem
             destructive

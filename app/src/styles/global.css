@@ -35,6 +35,40 @@ html.webos canvas {
   animation: none !important;
 }
 
+@supports not (aspect-ratio: 1) {
+  html.webos .artwork-frame::before {
+    content: '';
+    display: block;
+    padding-bottom: var(--artwork-ratio, 100%);
+  }
+  html.webos .webos-aspect-square::before,
+  html.webos .webos-aspect-video::before {
+    content: '';
+    display: block;
+    width: 100%;
+  }
+  html.webos .webos-aspect-square::before {
+    padding-bottom: 100%;
+  }
+  html.webos .webos-aspect-video {
+    display: block;
+  }
+  html.webos .webos-aspect-video::before {
+    padding-bottom: 56.25%;
+  }
+  html.webos .webos-category-tile > :last-child {
+    position: absolute;
+    bottom: 12px;
+    left: 14px;
+  }
+  html.webos .webos-aspect-square > * {
+    grid-area: 1 / 1;
+  }
+  html.webos .artwork-collage {
+    grid-template-rows: repeat(2, auto);
+  }
+}
+
 /* Tailwind's hover: is (hover: hover)-gated; the design's hovers aren't. */
 @custom-variant hover (&:hover);
 
