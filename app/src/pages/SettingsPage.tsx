@@ -7,6 +7,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useParty } from '@/party/useParty';
 import { useConnect } from '@/connect/session';
+import { useSoftwareUpdate } from '@/shell/softwareUpdate';
+import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
 import { settingsUi } from './settingsStyles';
 import { getWebOSProxyToken, getWebOSProxyUrl, setWebOSProxyConfig } from '@/utils/webosProxy';
 
@@ -71,6 +73,9 @@ const COLOPHON_LINKS = [
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
   const party = useParty();
+  // The desktop app's own version (from the main process); null on the web.
+  const appVersion = useSoftwareUpdate()?.currentVersion ?? null;
+  const [notesOpen, setNotesOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [proxyUrl, setProxyUrl] = useState(() => getWebOSProxyUrl());
   const [proxyToken, setProxyToken] = useState(() => getWebOSProxyToken());
@@ -205,7 +210,18 @@ export default function SettingsPage() {
         {!q && (
           <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
             <p className="flex flex-wrap items-center justify-center gap-x-2">
-              <span>BitChord Desktop</span>
+              {appVersion ? (
+                <button
+                  type="button"
+                  onClick={() => setNotesOpen(true)}
+                  className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+                  title="What’s new in this version"
+                >
+                  BitChord Desktop v{appVersion}
+                </button>
+              ) : (
+                <span>BitChord Desktop</span>
+              )}
               {COLOPHON_LINKS.map((link) => (
                 <a
                   key={link.label}
@@ -228,6 +244,7 @@ export default function SettingsPage() {
           </footer>
         )}
       </div>
+      {notesOpen && appVersion && <VersionNotesDialog version={appVersion} onClose={() => setNotesOpen(false)} />}
     </div>
   );
 }
