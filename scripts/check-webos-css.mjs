@@ -27,8 +27,16 @@ for (const name of readdirSync(assetsDir)) {
     console.error(`${name}: unprefixed mask-image`);
     failed = true;
   }
-  if (/\bin oklab\b|\boklab\(|\bin oklch\b|\boklch\(/.test(text)) {
-    console.error(`${name}: leftover oklab/oklch color syntax`);
+  if (/\bin oklab\b|\boklab\(|\bin oklch\b|\boklch\(|\bin srgb\b/.test(text)) {
+    console.error(`${name}: leftover color interpolation syntax`);
+    failed = true;
+  }
+  if (name.endsWith('.css') && /contain-intrinsic-size\s*:\s*auto\b/.test(text)) {
+    console.error(`${name}: leftover contain-intrinsic-size auto`);
+    failed = true;
+  }
+  if (name.endsWith('.css') && /(?:^|[;{])\s*(?:translate|scale)\s*:/.test(text)) {
+    console.error(`${name}: leftover individual transform`);
     failed = true;
   }
 }

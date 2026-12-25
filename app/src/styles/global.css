@@ -29,8 +29,44 @@ html.webos [data-scrubber]:focus {
 }
 html.webos [style*='backdrop-filter'],
 html.webos .backdrop-blur,
-html.webos [class*='backdrop-blur'] {
+html.webos [class*='backdrop-blur'],
+html.webos [class*='backdrop-filter'],
+html.webos .glass-material,
+html.webos .glass-pill,
+html.webos .liquid-glass,
+html.webos [role='menu'],
+html.webos [role='dialog'] {
   backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.webos .opacity-0,
+html.webos .hidden {
+  /* Hover-only controls stay reachable from the remote. */
+}
+html.webos button.opacity-0,
+html.webos a.opacity-0 {
+  opacity: 0.75 !important;
+}
+html.webos [data-variant] button.hidden,
+html.webos [aria-label^="More options"] ,
+html.webos [aria-label^="Remove "] {
+  display: grid !important;
+  opacity: 0.75;
+}
+html.webos [data-full-screen] button[data-fs-corner],
+html.webos [data-full-screen] [data-fs-corner] button {
+  width: 48px;
+  height: 48px;
+}
+html.webos {
+  --spring-hero: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-envelope: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-close: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.webos .content-visibility-auto,
+html.webos [class*='content-visibility'] {
+  content-visibility: visible !important;
 }
 html.webos canvas {
   animation: none !important;
@@ -39,9 +75,15 @@ html.webos [data-full-screen] {
   padding: 4.5vh 4.5vw;
   box-sizing: border-box;
 }
-html.webos [data-full-screen] [data-fs-corner] {
-  width: 48px;
-  height: 48px;
+@supports not (aspect-ratio: 1) {
+  html.webos [style*='aspect-ratio'] {
+    height: auto;
+    min-height: 48px;
+  }
+  html.webos header[style*='aspect-ratio'] {
+    min-height: 340px;
+    padding-bottom: 42%;
+  }
 }
 html.webos [data-full-screen] .top-4 {
   top: 4.5vh;

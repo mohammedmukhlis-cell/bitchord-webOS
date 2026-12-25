@@ -20,7 +20,14 @@ export function SkeletonBlock({ width, height, radius, aspectRatio, className, s
     <div
       aria-hidden="true"
       className={className ? `${block} ${className}` : block}
-      style={{ width, height, borderRadius: radius, aspectRatio, ...style }}
+      style={{
+        width,
+        height: height ?? (aspectRatio ? undefined : undefined),
+        borderRadius: radius,
+        aspectRatio,
+        ...(aspectRatio && !height ? { minHeight: 1, paddingBottom: undefined } : {}),
+        ...style,
+      }}
     />
   );
 }
