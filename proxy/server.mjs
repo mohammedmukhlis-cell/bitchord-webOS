@@ -35,12 +35,7 @@ const AUTH_HOST_SUFFIXES = [
   'youtu.be',
   'youtube-nocookie.com',
   'googleapis.com',
-  'google.com',
   'googlevideo.com',
-  'gstatic.com',
-  'googleusercontent.com',
-  'ggpht.com',
-  'ytimg.com',
 ];
 const SIGNED_OUT_STATE = {
   browserSignedIn: false,
@@ -202,12 +197,20 @@ async function readJson(req, limit = 10 * 1024 * 1024) {
   }
 }
 
-function auth(req, requestUrl, bearerToken) {
+function tokensEqual(provided, expected) {
+  const left = Buffer.from(String(provided));
+  const right = Buffer.from(String(expected));
+  if (left.length !== right.length) {
+    crypto.timingSafeEqual(right, right);
+    return false;
+  }
+  return crypto.timingSafeEqual(left, right);
+}
+
+function auth(req, _requestUrl, bearerToken) {
   if (!bearerToken) return true;
-  const provided = requestUrl.searchParams.get('token') ||
-    req.headers.authorization?.replace(/^Bearer\s+/i, '') ||
-    '';
-  return provided === bearerToken;
+  const provided = req.headers.authorization?.replace(/^Bearer\s+/i, '') || '';
+  return tokensEqual(provided, bearerToken);
 }
 
 async function resolveTarget(target, options) {
@@ -217,12 +220,12 @@ async function resolveTarget(target, options) {
 
   if (net.isIP(hostname)) {
     if (!options.allowPrivate && isPrivateAddress(hostname)) return { error: 'private_address_blocked' };
-    return { hostname, address: hostname, family: net.isIP(hostname) };
+    return { hostname, addresses: [hostname] };
   }
 
   let addresses;
   try {
-    addresses = await dns.lookup(hostname, { all: true, verbatim: true });
+    addresses = await options.lookup(hostname);
   } catch {
     return { error: 'dns_error' };
   }
@@ -230,8 +233,7 @@ async function resolveTarget(target, options) {
   if (!options.allowPrivate && addresses.some((address) => isPrivateAddress(address.address))) {
     return { error: 'private_address_blocked' };
   }
-  const chosen = addresses[0];
-  return { hostname, address: chosen.address, family: chosen.family };
+  return { hostname, addresses: addresses.map((entry) => entry.address) };
 }
 
 function pinnedRequestOptions(target, resolved, headers, method) {
@@ -251,6 +253,16 @@ function pinnedRequestOptions(target, resolved, headers, method) {
   return options;
 }
 
+function isRetryableConnectError(error) {
+  const code = error && typeof error === 'object' ? error.code : '';
+  return code === 'ECONNREFUSED' ||
+    code === 'EHOSTUNREACH' ||
+    code === 'ENETUNREACH' ||
+    code === 'ETIMEDOUT' ||
+    code === 'EAI_AGAIN' ||
+    /upstream_timeout|socket hang up|ECONNRESET/i.test(error instanceof Error ? error.message : String(error ?? ''));
+}
+
 function forwardHeaders(req) {
   const headers = {};
   for (const name of [
@@ -266,38 +278,50 @@ function forwardRequest(req, res, target, resolved, timeoutMs) {
   const transport = target.protocol === 'https:' ? https : http;
   const headers = forwardHeaders(req);
   const method = req.method === 'POST' ? 'POST' : 'GET';
+  const addresses = resolved.addresses?.length ? resolved.addresses : [resolved.address];
+  let index = 0;
+  let upstream = null;
   let upstreamRes = null;
   const destroyUpstream = () => {
     upstreamRes?.destroy();
-    upstream.destroy();
+    upstream?.destroy();
   };
-  const upstream = transport.request(pinnedRequestOptions(target, resolved, headers, method), (response) => {
-    upstreamRes = response;
-    const responseHeaders = {
-      'access-control-allow-origin': '*',
-      'access-control-expose-headers': '*',
-      'content-type': response.headers['content-type'] || 'application/octet-stream',
-    };
-    for (const name of ['accept-ranges', 'content-length', 'content-range', 'etag', 'last-modified', 'cache-control']) {
-      if (response.headers[name]) responseHeaders[name] = response.headers[name];
-    }
-    res.writeHead(response.statusCode || 502, responseHeaders);
-    response.pipe(res);
-    response.on('error', () => {
-      if (!res.writableEnded) res.destroy();
+  const start = () => {
+    const address = addresses[index];
+    upstream = transport.request(pinnedRequestOptions(target, { ...resolved, address }, headers, method), (response) => {
+      upstreamRes = response;
+      const responseHeaders = {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': '*',
+        'content-type': response.headers['content-type'] || 'application/octet-stream',
+      };
+      for (const name of ['accept-ranges', 'content-length', 'content-range', 'etag', 'last-modified', 'cache-control']) {
+        if (response.headers[name]) responseHeaders[name] = response.headers[name];
+      }
+      res.writeHead(response.statusCode || 502, responseHeaders);
+      response.pipe(res);
+      response.on('error', () => {
+        if (!res.writableEnded) res.destroy();
+      });
     });
-  });
-  upstream.setTimeout(timeoutMs, () => {
-    upstream.destroy(new Error('upstream_timeout'));
-  });
-  upstream.on('error', (error) => {
-    if (!res.headersSent) json(res, 502, { error: 'upstream_error', message: error.message });
-    else res.destroy();
-  });
+    upstream.setTimeout(timeoutMs, () => {
+      upstream.destroy(new Error('upstream_timeout'));
+    });
+    upstream.on('error', (error) => {
+      if (!res.headersSent && index < addresses.length - 1 && isRetryableConnectError(error)) {
+        index += 1;
+        start();
+        return;
+      }
+      if (!res.headersSent) json(res, 502, { error: 'upstream_error', message: error.message });
+      else res.destroy();
+    });
+    if (method === 'POST') req.pipe(upstream);
+    else upstream.end();
+  };
   req.on('aborted', destroyUpstream);
   res.on('close', destroyUpstream);
-  if (method === 'POST') req.pipe(upstream);
-  else upstream.end();
+  start();
 }
 
 function bridgeSuccess(id, result) {
@@ -329,7 +353,7 @@ function stripSensitiveResponseHeaders(headers) {
   return cleaned;
 }
 
-function upstreamExchange(target, method, headers, body, resolved, limits) {
+function upstreamExchangeOnce(target, method, headers, body, resolved, limits) {
   return new Promise((resolve, reject) => {
     const transport = target.protocol === 'https:' ? https : http;
     const timeoutMs = limits?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
@@ -366,6 +390,20 @@ function upstreamExchange(target, method, headers, body, resolved, limits) {
     if (body && body.length) request.write(body);
     request.end();
   });
+}
+
+async function upstreamExchange(target, method, headers, body, resolved, limits) {
+  const addresses = resolved.addresses?.length ? resolved.addresses : [resolved.address];
+  let lastError;
+  for (const address of addresses) {
+    try {
+      return await upstreamExchangeOnce(target, method, headers, body, { ...resolved, address }, limits);
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableConnectError(error)) throw error;
+    }
+  }
+  throw lastError;
 }
 
 // ---- Persistent YouTube Music Session & Account Reader ------------------------
@@ -723,8 +761,9 @@ function renderAuthPage() {
     p, li { color: #b8b8b8; line-height: 1.5; font-size: 14px; }
     .card { background: #1f1f1f; border: 1px solid #303030; border-radius: 14px; padding: 18px; margin-top: 16px; }
     .status { font-weight: 600; color: #fff; }
-    textarea { width: 100%; min-height: 110px; box-sizing: border-box; margin-top: 10px; border-radius: 10px;
+    textarea, input[type="password"] { width: 100%; box-sizing: border-box; margin-top: 10px; border-radius: 10px;
       border: 1px solid #3b3b3b; background: #121212; color: #f4f4f4; padding: 10px; font-family: monospace; font-size: 12px; }
+    textarea { min-height: 110px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     button { border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; cursor: pointer; font-size: 14px; }
     .primary { background: #fff; color: #111; }
@@ -753,6 +792,7 @@ function renderAuthPage() {
         <li>Paste it below and press <strong>Save Sign-In</strong>.</li>
       </ol>
       <form id="cookie-form">
+        <input id="token-input" type="password" placeholder="Companion bearer token" autocomplete="off" />
         <textarea id="cookie-input" placeholder="Paste Cookie header or Copy as cURL here (must contain SAPISID)..."></textarea>
         <div class="row">
           <button type="submit" class="primary">Save Sign-In</button>
@@ -763,8 +803,11 @@ function renderAuthPage() {
     </section>
   </main>
   <script>
-    const token = new URLSearchParams(location.search).get('token') || '';
-    const authUrl = (p) => token ? p + '?token=' + encodeURIComponent(token) : p;
+    const tokenInput = document.getElementById('token-input');
+    const authHeaders = () => {
+      const token = (tokenInput?.value || '').trim();
+      return token ? { Authorization: 'Bearer ' + token } : {};
+    };
     const statusEl = document.getElementById('status');
     const detailEl = document.getElementById('detail');
     const msgEl = document.getElementById('msg');
@@ -788,7 +831,7 @@ function renderAuthPage() {
 
     async function refreshStatus() {
       try {
-        const res = await fetch(authUrl('/auth/status'), { cache: 'no-store' });
+        const res = await fetch('/auth/status', { cache: 'no-store', headers: authHeaders() });
         const data = await res.json();
         showStatus(data.auth || { browserSignedIn: false, connected: false, signedIn: false });
       } catch (e) {
@@ -802,9 +845,9 @@ function renderAuthPage() {
       msgEl.className = 'msg';
       msgEl.textContent = 'Saving session…';
       try {
-        const res = await fetch(authUrl('/auth'), {
+        const res = await fetch('/auth', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
           body: JSON.stringify({ cookie: inputEl.value }),
         });
         const data = await res.json();
@@ -822,7 +865,7 @@ function renderAuthPage() {
       msgEl.className = 'msg';
       msgEl.textContent = 'Signing out…';
       try {
-        const res = await fetch(authUrl('/auth'), { method: 'DELETE' });
+        const res = await fetch('/auth', { method: 'DELETE', headers: authHeaders() });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         showStatus({ browserSignedIn: false, connected: false, signedIn: false });
         msgEl.textContent = 'Cleared saved session.';
@@ -838,7 +881,7 @@ function renderAuthPage() {
 </html>`;
 }
 
-export function createProxyServer(env = process.env) {
+export function createProxyServer(env = process.env, hooks = {}) {
   const bearerToken = env.PROXY_BEARER_TOKEN?.trim() || '';
   const allowUnauthenticated = env.PROXY_ALLOW_UNAUTHENTICATED === '1';
   if (!bearerToken && !allowUnauthenticated) {
@@ -853,7 +896,8 @@ export function createProxyServer(env = process.env) {
   const timeoutMs = Number(env.PROXY_REQUEST_TIMEOUT_MS) > 0 ? Number(env.PROXY_REQUEST_TIMEOUT_MS) : DEFAULT_REQUEST_TIMEOUT_MS;
   const maxBytes = Number(env.PROXY_MAX_RESPONSE_BYTES) > 0 ? Number(env.PROXY_MAX_RESPONSE_BYTES) : DEFAULT_MAX_RESPONSE_BYTES;
   const limits = { timeoutMs, maxBytes };
-  const options = { allowedHosts, allowPrivate };
+  const lookup = hooks.lookup ?? ((hostname) => dns.lookup(hostname, { all: true, verbatim: true }));
+  const options = { allowedHosts, allowPrivate, lookup };
   const ytOriginHost = (() => {
     try {
       return stripHostBrackets(new URL(env.PROXY_YT_ORIGIN?.trim() || 'https://music.youtube.com').hostname);
@@ -861,7 +905,10 @@ export function createProxyServer(env = process.env) {
       return 'music.youtube.com';
     }
   })();
-  const extraAuthHosts = [ytOriginHost];
+  const extraAuthHosts = [];
+  if (isGoogleAuthHost(ytOriginHost) || (allowPrivate && net.isIP(ytOriginHost))) {
+    extraAuthHosts.push(ytOriginHost);
+  }
 
   async function exchange(target, method, headers, body) {
     const resolved = await resolveTarget(target, options);
@@ -887,7 +934,8 @@ export function createProxyServer(env = process.env) {
     }
 
     const requestUrl = new URL(req.url || '/', 'http://localhost');
-    if (!auth(req, requestUrl, bearerToken)) {
+    const publicAuthPage = requestUrl.pathname === '/auth' && req.method === 'GET';
+    if (!publicAuthPage && !auth(req, requestUrl, bearerToken)) {
       json(res, 401, { error: 'unauthorized' });
       return;
     }
@@ -1078,6 +1126,10 @@ export function createProxyServer(env = process.env) {
           json(res, 200, bridgeFailure(request.id, 'invalid_request', 'Invalid URL'));
           return;
         }
+        if (params.auth === true && !isGoogleAuthHost(target.hostname, extraAuthHosts)) {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', 'Authenticated YouTube requests are limited to Google and YouTube hosts'));
+          return;
+        }
         const resolvedFetch = await resolveTarget(target, options);
         if (resolvedFetch.error) {
           json(res, 200, bridgeFailure(request.id, 'forbidden', resolvedFetch.error));
@@ -1093,10 +1145,6 @@ export function createProxyServer(env = process.env) {
         proxyHeaders.origin = target.origin;
         proxyHeaders.referer = `${target.origin}/`;
         if (params.auth === true) {
-          if (!isGoogleAuthHost(target.hostname, extraAuthHosts)) {
-            json(res, 200, bridgeFailure(request.id, 'forbidden', 'Authenticated YouTube requests are limited to Google and YouTube hosts'));
-            return;
-          }
           const activeAuth = await authManager.activeRequestAuth();
           if (!activeAuth) {
             json(res, 200, bridgeFailure(request.id, 'unauthenticated', 'Not signed in to YouTube Music on companion proxy'));

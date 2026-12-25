@@ -1,4 +1,5 @@
 import { proxied } from '@/addons/media';
+import { proxyFetch } from '@/utils/webosProxy';
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -430,7 +431,7 @@ const MAX_MANIFEST_BYTES = 8 * 1024 * 1024;
  */
 async function fetchBytes(url: string, signal?: AbortSignal, limit = Infinity, truncate = false): Promise<Uint8Array> {
   const target = url.startsWith('data:') ? url : proxied(url);
-  const res = await fetch(target, { credentials: 'omit', signal });
+  const res = await proxyFetch(target, { credentials: 'omit', signal });
   if (!res.ok) throw new Error(`Segment failed (HTTP ${res.status})`);
   if (!Number.isFinite(limit) || !res.body) return new Uint8Array(await res.arrayBuffer());
   const reader = res.body.getReader();

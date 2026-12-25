@@ -3,7 +3,7 @@ import { getBridge } from '@/extension/bridge';
 import { trackLog } from '@/playback/trackLog';
 import { parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
 import { config } from '@/config';
-import { getWebOSProxyToken, getWebOSProxyUrl } from '@/utils/webosProxy';
+import { getWebOSProxyUrl, proxyFetch } from '@/utils/webosProxy';
 
 /**
  * One addon server, and every question this app asks it (AddonClient.kt).
@@ -221,13 +221,11 @@ export class AddonClient {
       if (!proxy) throw new AddonUnavailable('Set a Proxy / Server URL in Settings');
       const target = new URL(`${proxy.replace(/\/+$/, '')}/proxy`);
       target.searchParams.set('url', url);
-      const token = getWebOSProxyToken();
-      if (token) target.searchParams.set('token', token);
       for (let attempt = 0; ; attempt++) {
         const wait = this.quietUntil - Date.now();
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
         try {
-          const response = await fetch(target.toString(), { credentials: 'omit' });
+          const response = await proxyFetch(target.toString(), { credentials: 'omit' });
           const status = response.status;
           if (status >= 200 && status < 300) {
             try {

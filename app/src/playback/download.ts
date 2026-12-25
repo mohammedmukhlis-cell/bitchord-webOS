@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { proxied } from '@/addons/media';
+import { proxyFetch } from '@/utils/webosProxy';
 import { addonStreamFor, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
 import { isLossless } from '@/addons/format';
 import { fetchTrackLinks } from '@/data/music/api';
@@ -333,7 +334,7 @@ async function fetchAddonAudio(
     const ext = probeAudioExtension(assembled.bytes, assembled.ext);
     return { bytes: assembled.bytes, ext };
   }
-  const response = await fetch(proxied(stream.url), { signal, credentials: 'omit' });
+  const response = await proxyFetch(proxied(stream.url), { signal, credentials: 'omit' });
   if (!response.ok || !response.body) throw new Error(`addon file HTTP ${response.status}`);
   const total = Number(response.headers.get('content-length')) || 0;
   const reader = response.body.getReader();
