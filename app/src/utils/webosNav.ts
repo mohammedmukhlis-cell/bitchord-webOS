@@ -7,7 +7,11 @@ declare global {
   }
 }
 
-export const isWebOS = typeof window !== 'undefined' && 'webOSSystem' in window;
+export function detectWebOS(): boolean {
+  return typeof window !== 'undefined' && 'webOSSystem' in window;
+}
+
+export const isWebOS = detectWebOS();
 
 const FOCUSABLE =
   'button:not([disabled]):not([aria-hidden="true"]),a[href]:not([aria-hidden="true"]),input:not([disabled]):not([aria-hidden="true"]),select:not([disabled]):not([aria-hidden="true"]),[tabindex="0"]:not([aria-hidden="true"]),[data-scrubber]';
@@ -18,7 +22,7 @@ function isInteractable(element: HTMLElement): boolean {
   const style = getComputedStyle(element);
   if (style.visibility === 'hidden' || style.display === 'none') return false;
   if (style.pointerEvents === 'none') return false;
-  if (Number(style.opacity) === 0) return false;
+  if (style.opacity !== '' && Number(style.opacity) === 0) return false;
   if (element.closest('[aria-hidden="true"], [inert]')) return false;
   return true;
 }
@@ -74,7 +78,7 @@ export function initWebOSRemote(handlers: {
   onStop?: () => void;
   onSeekBy?: (delta: number) => void;
 }): () => void {
-  if (!isWebOS) return () => {};
+  if (!detectWebOS()) return () => {};
 
   const onKeyDown = (event: KeyboardEvent) => {
     switch (event.keyCode) {
@@ -84,11 +88,13 @@ export function initWebOSRemote(handlers: {
         break;
       case 415:
         event.preventDefault();
-        handlers.onPlay?.() ?? handlers.onPlayPause?.();
+        if (handlers.onPlay) handlers.onPlay();
+        else handlers.onPlayPause?.();
         break;
       case 19:
         event.preventDefault();
-        handlers.onPause?.() ?? handlers.onPlayPause?.();
+        if (handlers.onPause) handlers.onPause();
+        else handlers.onPlayPause?.();
         break;
       case 417:
         event.preventDefault();

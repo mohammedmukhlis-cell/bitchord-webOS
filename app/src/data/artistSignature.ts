@@ -225,7 +225,8 @@ async function fetchSignatureBlob(url: string, format: string): Promise<Blob | n
   }
 
   try {
-    const response = await fetch(url, { referrerPolicy: 'no-referrer' });
+    const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(8_000) : undefined;
+    const response = await fetch(url, { referrerPolicy: 'no-referrer', ...(timeout && { signal: timeout }) });
     if (!response.ok) return null;
     return await response.blob();
   } catch {
