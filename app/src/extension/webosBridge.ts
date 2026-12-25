@@ -8,13 +8,13 @@ import {
   type ParamsOf,
   type ResultOf,
 } from '@bitchord/shared/bridge';
+import { BridgeCallError } from '@bitchord/shared/bridge';
 import { getWebOSProxyUrl, proxyAuthHeaders } from '@/utils/webosProxy';
 
 let nextId = 0;
 
 export function createWebOSBridge(): Bridge | null {
-  const proxy = getWebOSProxyUrl();
-  if (!proxy) return null;
+  if (!getWebOSProxyUrl()) return null;
   return {
     transport: 'relay',
     async call<M extends BridgeMethod>(
@@ -31,6 +31,7 @@ export function createWebOSBridge(): Bridge | null {
         method,
         params,
       };
+      const proxy = getWebOSProxyUrl();
       const url = new URL(`${proxy.replace(/\/+$/, '')}/bridge`);
       const controller = new AbortController();
       const abort = () => controller.abort();
@@ -47,7 +48,7 @@ export function createWebOSBridge(): Bridge | null {
         const data = await response.json() as BridgeResponse<M>;
         if (!data || data.id !== id) throw new Error('Malformed webOS bridge response');
         if (data.ok) return data.result;
-        throw Object.assign(new Error(data.error.message), { code: data.error.code });
+        throw new BridgeCallError(data.error.code, data.error.message);
       } finally {
         clearTimeout(timer);
         options?.signal?.removeEventListener('abort', abort);

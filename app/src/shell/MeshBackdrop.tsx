@@ -468,7 +468,7 @@ export function MeshBackdrop({
       if (gpu.canvas.parentElement === host) gpu.canvas.remove();
       s.wake = () => {};
     };
-  }, [active, generation]);
+  }, [active, generation, glassy]);
 
   if (glassy) {
     return (

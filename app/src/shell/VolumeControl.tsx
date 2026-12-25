@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { VolumeIcon } from '@/components/icons/Transport';
 import { usePlayer } from '@/state/player';
 import { nextVolumeFromWheel } from './wheelVolume';
+import { config } from '@/config';
 
 /**
  * Apple's volume control (report §1): the speaker mutes, and hovering it
@@ -108,7 +109,7 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           />
         </div>
         <input
-          className={`absolute inset-0 size-full opacity-0 ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`absolute inset-0 size-full ${config.webOS ? 'opacity-100' : 'opacity-0'} ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           type="range"
           min={0}
           max={1}

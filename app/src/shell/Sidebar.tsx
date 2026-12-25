@@ -276,12 +276,12 @@ export function Sidebar() {
           <NavList items={PRIMARY} onNavigate={close} />
           {signedIn ? (
             <LibraryNav onNavigate={close} />
-          ) : (
+          ) : DOWNLOADS_ONLY.length > 0 ? (
             <>
               <h2 className={sectionHeader}>Library</h2>
               <NavList items={DOWNLOADS_ONLY} onNavigate={close} />
             </>
-          )}
+          ) : null}
           {spotifySignedIn && <SpotifyNav onNavigate={close} />}
         </div>
         <div className="relative z-1 flex flex-col gap-2 px-3 pt-2.5 pb-4">

@@ -8,6 +8,7 @@ import { formatDuration } from '@/components/music/links';
 import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
 import { useTurnOnAutomix } from '@/shell/AutomixWarning';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { config } from '@/config';
 
 // Circular buttons matching FullScreenPlayer's ╬ô├┐├Ñ and ╬ô├»┬╗ circles (key colour when AutoPlay is on).
 const circleButton =
@@ -386,9 +387,11 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
                 {seconds === 0 ? 'Off' : `${seconds} seconds`}
               </MenuItem>
             ))}
-            <MenuItem disabled={mixerBypassed} checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
-              Automix
-            </MenuItem>
+            {!config.webOS && (
+              <MenuItem disabled={mixerBypassed} checked={automix} onSelect={() => (close(), automixWarning.turnOn())}>
+                Automix
+              </MenuItem>
+            )}
           </Menu>
         )}
         {automixWarning.dialog}
@@ -411,7 +414,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
               <h4 className="mx-2.5 mt-[18px] mb-0.5 flex items-center gap-1.5 type-callout-emphasized">
                 <InfinityIcon size={14} strokeWidth={2.4} /> AutoPlay
               </h4>
-              <p className="mx-2.5 mb-2 type-callout text-secondary">Similar music, from YouTube MusicΓÇÖs radio.</p>
+              <p className="mx-2.5 mb-2 type-callout text-secondary">Similar music, from YouTube Music’s radio.</p>
               <ol className={list}>{rows(afterAutoplay)}</ol>
             </>
           )}

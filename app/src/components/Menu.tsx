@@ -231,6 +231,7 @@ export function Menu({
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
+        event.stopPropagation();
         const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
         const index = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
@@ -241,6 +242,7 @@ export function Menu({
       if (!panel.current?.contains(event.target as Node)) requestClose();
     };
     const onScroll = (event: Event) => {
+      if (document.documentElement.classList.contains('webos')) return;
       if (!panel.current?.contains(event.target as Node)) requestClose();
     };
     const onResize = () => requestClose();

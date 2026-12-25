@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { resolveMotionLevelPlan, resolveMotionPlacement, type MotionLayout } from '@/data/apple/motion';
 import { useAppleSettings, useConnectionTier, type AppleMotion, type ConnectionTier, type MotionQuality } from '@/data/apple/motionArt';
+import { config } from '@/config';
 
 const nativeHls = () => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '';
 const isDirectVideoUrl = (value: string) =>
@@ -240,6 +241,8 @@ export function MotionArtwork({
       onNaturalAspect?.(el.videoWidth / el.videoHeight);
     }
   };
+
+  if (config.webOS) return null;
 
   return (
     <video

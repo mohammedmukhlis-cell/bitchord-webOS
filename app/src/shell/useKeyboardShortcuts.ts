@@ -70,7 +70,7 @@ export function useKeyboardShortcuts() {
       if (event.key === 'Escape') {
         const ui = useUi.getState();
         // A menu or dialog over the player closes first, on its own.
-        if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
+        if (document.querySelector('[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
         if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();
         return;
