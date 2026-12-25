@@ -40,6 +40,7 @@ import {
   worthSwapping,
 } from '@/addons/upgrade';
 import { getInnertube, getSignedInnertube } from './innertube';
+import { shouldProxyEngineRequest } from './webosSabrProxy';
 
 function encodeManifest(manifest: string): string {
   const bytes = new TextEncoder().encode(manifest);
@@ -431,7 +432,9 @@ export class YouTubeEngine {
     await player.attach(this.audio);
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
-      if (this.proxyMedia || config.webOS) request.uris = request.uris.map(proxied);
+      if (shouldProxyEngineRequest({ proxyMedia: this.proxyMedia, webOS: config.webOS, sabrActive: Boolean(this.adapter) })) {
+        request.uris = request.uris.map(proxied);
+      }
       authorizeProxyRequest(request);
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));

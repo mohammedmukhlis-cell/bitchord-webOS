@@ -39,19 +39,16 @@ html.webos [role='dialog'] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html.webos .opacity-0,
-html.webos .hidden {
-  /* Hover-only controls stay reachable from the remote. */
+html.webos .webos-row-menu {
+  display: grid;
+  position: static;
+  opacity: 0.8;
 }
-html.webos button.opacity-0,
-html.webos a.opacity-0 {
-  opacity: 0.75 !important;
+html.webos [data-webos-action] {
+  opacity: 0.8;
 }
-html.webos [data-variant] button.hidden,
-html.webos [aria-label^="More options"] ,
-html.webos [aria-label^="Remove "] {
-  display: grid !important;
-  opacity: 0.75;
+html.webos [data-webos-action]:focus {
+  opacity: 1;
 }
 html.webos [data-full-screen] button[data-fs-corner],
 html.webos [data-full-screen] [data-fs-corner] button {
@@ -76,14 +73,21 @@ html.webos [data-full-screen] {
   box-sizing: border-box;
 }
 @supports not (aspect-ratio: 1) {
-  html.webos [style*='aspect-ratio'] {
-    height: auto;
-    min-height: 48px;
+  html.webos .webos-skeleton-aspect::before,
+  html.webos .webos-artist-hero::before {
+    content: '';
+    display: block;
+    padding-bottom: var(--webos-aspect, 100%);
   }
-  html.webos header[style*='aspect-ratio'] {
-    min-height: 340px;
-    padding-bottom: 42%;
+  html.webos .webos-artist-hero > .relative {
+    position: absolute;
+    inset: 0;
   }
+}
+.type-caption-1 {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
 }
 html.webos [data-full-screen] .top-4 {
   top: 4.5vh;

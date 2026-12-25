@@ -36,6 +36,7 @@ export const VOLUME_LEAVE_GRACE_MS = 450;
 export const fadeForVolume =
   'transition-opacity group-data-volume-open/actions:pointer-events-none group-data-volume-open/actions:opacity-0';
 
+
 interface VolumeControlProps {
   open: boolean;
   onOpen: () => void;
@@ -109,7 +110,7 @@ export function VolumeControl({ open, onOpen, className, iconSize = 20 }: Volume
           />
         </div>
         <input
-          className={`absolute inset-0 size-full ${config.webOS ? 'opacity-100' : 'opacity-0'} ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          className={`absolute inset-0 size-full opacity-0 ${exclusiveActive ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           type="range"
           min={0}
           max={1}

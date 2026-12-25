@@ -25,8 +25,10 @@ async function botguardFetch(url: string, init: RequestInit): Promise<Response> 
     method: 'POST',
     headers: init.headers as Record<string, string>,
     body: typeof init.body === 'string' ? init.body : '',
+    auth: false,
   });
-  return new Response(result.bodyEncoding === 'base64' ? Uint8Array.from(atob(result.body), (c) => c.charCodeAt(0)) : result.body, {
+  const payload = result.bodyEncoding === 'base64' ? Uint8Array.from(atob(result.body), (c) => c.charCodeAt(0)) : result.body;
+  return new Response(result.status === 204 || result.status === 304 ? null : payload, {
     status: result.status,
     headers: result.headers,
   });

@@ -19,13 +19,13 @@ export function SkeletonBlock({ width, height, radius, aspectRatio, className, s
   return (
     <div
       aria-hidden="true"
-      className={className ? `${block} ${className}` : block}
+      className={`${className ? `${block} ${className}` : block}${aspectRatio ? ' webos-skeleton-aspect' : ''}`}
       style={{
         width,
-        height: height ?? (aspectRatio ? undefined : undefined),
+        height,
         borderRadius: radius,
         aspectRatio,
-        ...(aspectRatio && !height ? { minHeight: 1, paddingBottom: undefined } : {}),
+        ...(aspectRatio ? { ['--webos-aspect' as string]: typeof aspectRatio === 'number' ? `${100 / aspectRatio}%` : undefined } : {}),
         ...style,
       }}
     />

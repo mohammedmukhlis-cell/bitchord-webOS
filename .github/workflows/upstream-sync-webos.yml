@@ -81,7 +81,7 @@ jobs:
           mkdir -p /tmp/bitchord-webos-owned/app/src/extension /tmp/bitchord-webos-owned/app/src/utils /tmp/bitchord-webos-owned/app
           cp -a app/vite.config.webos.ts /tmp/bitchord-webos-owned/app/
           cp -a app/src/extension/webosBridge.ts /tmp/bitchord-webos-owned/app/src/extension/
-          cp -a app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts /tmp/bitchord-webos-owned/app/src/utils/
+          cp -a app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts app/src/utils/webosNav.test.ts app/src/utils/webosProxy.test.ts /tmp/bitchord-webos-owned/app/src/utils/
           cp -a app/webosCssDowngrade.ts app/webosCssDowngrade.test.ts /tmp/bitchord-webos-owned/app/
           mkdir -p /tmp/bitchord-webos-owned/scripts
           cp -a scripts/check-webos-css.mjs scripts/stamp-webos-version.mjs /tmp/bitchord-webos-owned/scripts/
@@ -100,16 +100,16 @@ jobs:
       - name: Restore webOS-owned files
         if: always() && env.UPDATE_COUNT != '0'
         run: |
-          rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts
+          rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts app/src/utils/webosNav.test.ts app/src/utils/webosProxy.test.ts
           mkdir -p app/src/extension app/src/utils
           cp -a /tmp/bitchord-webos-owned/webos /tmp/bitchord-webos-owned/proxy .
           cp -a /tmp/bitchord-webos-owned/README.md README.md
           cp -a /tmp/bitchord-webos-owned/app/vite.config.webos.ts app/
           cp -a /tmp/bitchord-webos-owned/app/src/extension/webosBridge.ts app/src/extension/
-          cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts /tmp/bitchord-webos-owned/app/src/utils/webosPolyfills.ts app/src/utils/
+          cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts /tmp/bitchord-webos-owned/app/src/utils/webosPolyfills.ts /tmp/bitchord-webos-owned/app/src/utils/webosNav.test.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.test.ts app/src/utils/
           cp -a /tmp/bitchord-webos-owned/app/webosCssDowngrade.ts /tmp/bitchord-webos-owned/app/webosCssDowngrade.test.ts app/
           cp -a /tmp/bitchord-webos-owned/scripts/check-webos-css.mjs /tmp/bitchord-webos-owned/scripts/stamp-webos-version.mjs scripts/
-          git add -- README.md webos proxy app/vite.config.webos.ts app/webosCssDowngrade.ts app/webosCssDowngrade.test.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts scripts/check-webos-css.mjs scripts/stamp-webos-version.mjs
+          git add -- README.md webos proxy app/vite.config.webos.ts app/webosCssDowngrade.ts app/webosCssDowngrade.test.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts app/src/utils/webosNav.test.ts app/src/utils/webosProxy.test.ts scripts/check-webos-css.mjs scripts/stamp-webos-version.mjs
 
       - name: Check unresolved shared-file conflicts
         id: conflict_check

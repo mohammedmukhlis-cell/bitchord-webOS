@@ -852,7 +852,7 @@ export function FullScreenPlayer() {
       {video && (
         <div
           data-fs-corner
-          className={`absolute top-[18px] z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
+          className={`absolute top-4 z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
             showWindowFullScreen
               ? videoLyricsOpen
                 ? ' right-15 sm:right-[400px]'

@@ -14,6 +14,7 @@ import {
 } from '@/state/video';
 import { trackLog } from '../trackLog';
 import type { YouTubeEngine } from './engine';
+import { shouldSeekCombinedAudio } from './webosSabrProxy';
 
 function encodeManifest(manifest: string): string {
   const bytes = new TextEncoder().encode(manifest);
@@ -88,6 +89,9 @@ async function ensurePlayer(): Promise<shaka.Player> {
   created.addEventListener('error', (event) => {
     const error = (event as unknown as { detail: shaka.util.Error }).detail;
     trackLog.d(`video: Shaka error ${error.code} (severity ${error.severity})`, loaded);
+    if (config.webOS && error.severity === 2 && combinedAudio) {
+      leaveCombinedPlayback(true);
+    }
   });
   // Auto moves between renditions as it measures the connection; the switcher shows where it landed.
   for (const event of ['adaptation', 'variantchanged'] as const) {
@@ -179,9 +183,10 @@ async function refresh(): Promise<void> {
   if (stream.videoId === loaded && quality === loadedQuality && miniOnly === loadedMini) return;
   // A quality or mini/full tier change reloads the same picture, picking up where it was.
   // Its surface stays on screen through the swap so we avoid flashing back to static art.
-  const resumeAt = config.webOS && combinedAudio ? getVideoElement().currentTime : wanted!.audio.currentTime;
-  const wasCombinedPlaying = Boolean(config.webOS && combinedAudio && !getVideoElement().paused);
-  reloadingCombined = wasCombinedPlaying || Boolean(config.webOS && combinedAudio);
+  const sameVideo = stream.videoId === loaded && Boolean(config.webOS && combinedAudio);
+  const resumeAt = sameVideo ? getVideoElement().currentTime : wanted!.audio.currentTime;
+  const wasCombinedPlaying = Boolean(sameVideo && !getVideoElement().paused);
+  reloadingCombined = sameVideo;
   await unload(stream.videoId === loaded);
   loaded = stream.videoId;
   loadedQuality = quality;
@@ -194,15 +199,23 @@ async function refresh(): Promise<void> {
     if (run !== generation) return;
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('video load timed out')), 12_000);
-        const done = () => {
+        const cleanup = () => {
           clearTimeout(timer);
+          video.removeEventListener('loadeddata', done);
+          video.removeEventListener('error', fail);
+        };
+        const done = () => {
+          cleanup();
           resolve();
         };
         const fail = () => {
-          clearTimeout(timer);
+          cleanup();
           reject(new Error('video load failed'));
         };
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('video load timed out'));
+        }, 12_000);
         video.addEventListener('loadeddata', done, { once: true });
         video.addEventListener('error', fail, { once: true });
       });
@@ -212,7 +225,7 @@ async function refresh(): Promise<void> {
     const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
     trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);
     useVideo.setState({ videoId: stream.videoId, aspect: stream.aspect, heights: stream.heights, activeHeight: active?.height ?? null });
-    if (config.webOS) enterCombinedPlayback(wasCombinedPlaying);
+    if (config.webOS) enterCombinedPlayback(stream.videoId, wasCombinedPlaying);
     else {
       sync();
       timer ??= setInterval(sync, SYNC_EVERY_MS);
@@ -234,12 +247,15 @@ async function refresh(): Promise<void> {
   }
 }
 
-function enterCombinedPlayback(forcePlay = false) {
+let combinedVideoId: string | null = null;
+
+function enterCombinedPlayback(videoId: string, forcePlay = false) {
   const audio = source?.audio;
   const video = getVideoElement();
   if (!audio) return;
   const alreadyCombined = combinedAudio === audio && !video.muted;
   combinedAudio = audio;
+  combinedVideoId = videoId;
   const resumeAt = alreadyCombined ? video.currentTime : audio.currentTime;
   const wasPlaying = forcePlay || (alreadyCombined ? !video.paused : (!audio.paused || takePendingCombinedPlay()));
   reloadingCombined = false;
@@ -261,14 +277,17 @@ function enterCombinedPlayback(forcePlay = false) {
   if (wasPlaying) void video.play().catch(() => {});
 }
 
-function leaveCombinedPlayback() {
+function leaveCombinedPlayback(resumeAudio = false) {
   if (!config.webOS || !combinedAudio) return;
   const audio = combinedAudio;
   const sameDeck = source?.audio === audio;
+  const sameVideo = Boolean(combinedVideoId && source?.engine && loaded === combinedVideoId);
   const video = getVideoElement();
   const resumeAt = video.currentTime;
   const wasPlaying = !video.paused;
   combinedAudio = null;
+  combinedVideoId = null;
+  reloadingCombined = false;
   video.pause();
   video.muted = true;
   video.onplay = null;
@@ -279,18 +298,19 @@ function leaveCombinedPlayback() {
   video.ontimeupdate = null;
   video.onseeked = null;
   setCombinedVideoPlayback(false);
-  if (sameDeck && Number.isFinite(resumeAt)) audio.currentTime = resumeAt;
-  if (sameDeck && wasPlaying) void audio.play().catch(() => {});
+  if (shouldSeekCombinedAudio(resumeAudio, sameDeck, sameVideo) && Number.isFinite(resumeAt)) audio.currentTime = resumeAt;
+  if (shouldSeekCombinedAudio(resumeAudio, sameDeck, sameVideo) && wasPlaying) void audio.play().catch(() => {});
 }
 
 /** Stops the picture player; [keepPicture] keeps Shaka attached for a seamless same-video reload. */
 async function unload(keepPicture = false): Promise<void> {
   if (timer) clearInterval(timer);
   timer = null;
+  const resumeCombined = Boolean(combinedVideoId && loaded === combinedVideoId);
   loaded = null;
   loadedQuality = null;
   loadedMini = null;
-  if (!keepPicture) leaveCombinedPlayback();
+  if (!keepPicture) leaveCombinedPlayback(resumeCombined);
   if (!keepPicture) {
     useVideo.setState({ videoId: null, heights: [], activeHeight: null });
     if (player) {

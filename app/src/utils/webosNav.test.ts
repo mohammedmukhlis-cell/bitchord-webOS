@@ -106,4 +106,28 @@ describe('webOS remote keys', () => {
     expect(document.activeElement).not.toBe(outside);
     stop();
   });
+
+  it('lets Up and Down leave a text field and the volume slider', () => {
+    document.body.innerHTML = `
+      <input id="search" type="search" value="ab" />
+      <input id="volume" type="range" />
+      <button id="below">Below</button>
+    `;
+    const search = document.getElementById('search') as HTMLInputElement;
+    const volume = document.getElementById('volume') as HTMLInputElement;
+    const below = document.getElementById('below') as HTMLButtonElement;
+    layout(search, 0, 0, 120, 32);
+    layout(volume, 0, 40, 120, 24);
+    layout(below, 0, 80);
+    const stop = initWebOSRemote({ onBack: vi.fn() });
+    search.focus();
+    search.setSelectionRange(1, 1);
+    key(0, 'ArrowLeft');
+    expect(document.activeElement).toBe(search);
+    key(0, 'ArrowDown');
+    expect(document.activeElement).toBe(volume);
+    key(0, 'ArrowDown');
+    expect(document.activeElement).toBe(below);
+    stop();
+  });
 });

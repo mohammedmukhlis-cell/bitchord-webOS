@@ -217,6 +217,7 @@ function adoptMembership(base: string, membership: PartyMembership): string {
 export async function createParty(options: { maxMembers?: number; autoplayEnabled: boolean }): Promise<string> {
   if (useParty.getState().code) await leaveParty();
   const base = idleServer();
+  if (!base) throw new PartyError('unreachable', UNREACHABLE);
   try {
     const membership = await request<PartyMembership>(`${base}/api/parties`, {
       method: 'POST',
@@ -239,6 +240,7 @@ export async function joinParty(rawCode: string, serverUrl?: string | null): Pro
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
   const base = sanitizeServerUrl(serverUrl) ?? idleServer();
+  if (!base) throw new PartyError('unreachable', UNREACHABLE);
   const current = useParty.getState();
   if (current.code === code && server === base) return code;
   try {

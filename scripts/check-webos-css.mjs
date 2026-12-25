@@ -39,6 +39,10 @@ for (const name of readdirSync(assetsDir)) {
     console.error(`${name}: leftover individual transform`);
     failed = true;
   }
+  if (name.endsWith('.css') && /linear\(/.test(text)) {
+    console.error(`${name}: leftover linear() easing`);
+    failed = true;
+  }
 }
 
 if (failed) process.exit(1);

@@ -128,7 +128,7 @@ export function LiquidSwitch({ checked, onChange, disabled = false }: LiquidSwit
       />
       <span
         aria-hidden="true"
-        className="absolute inset-0 rounded-pill transition-[background-color,box-shadow] duration-250 ease-out"
+        className="absolute inset-0 rounded-pill transition-[background-color,box-shadow] duration-250 ease-out peer-focus:outline-[4px] peer-focus:outline-offset-[3px] peer-focus:outline-key"
         style={{
           backgroundColor: visualOn ? 'var(--systemGreen)' : 'var(--systemQuaternary)',
           boxShadow: visualOn

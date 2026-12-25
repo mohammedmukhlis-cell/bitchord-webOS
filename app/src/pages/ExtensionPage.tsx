@@ -214,7 +214,7 @@ export default function ExtensionPage() {
                       type="button"
                       className={settingsUi.primaryButton}
                       disabled={refreshAuth.isPending || cookieBusy || status.state !== 'present'}
-                      onClick={() => void refreshAuth.mutateAsync()}
+                      onClick={() => void refreshAuth.mutateAsync().catch(() => {})}
                     >
                       {refreshAuth.isPending ? 'Checking…' : 'Check Sign-In Status'}
                     </button>

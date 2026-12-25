@@ -122,13 +122,21 @@ export function initWebOSRemote(handlers: {
     }
 
     const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (current && (current instanceof HTMLInputElement || current instanceof HTMLTextAreaElement || current instanceof HTMLSelectElement)) {
-      if (current instanceof HTMLInputElement && current.type === 'range' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-        return;
-      }
-      if (!(current instanceof HTMLInputElement && (current.type === 'checkbox' || current.type === 'radio' || current.type === 'button'))) {
-        return;
-      }
+    if (current instanceof HTMLSelectElement && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return;
+    if (current instanceof HTMLInputElement && current.type === 'range' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      return;
+    }
+    if (current instanceof HTMLInputElement && ['text', 'url', 'password', 'search', 'email'].includes(current.type) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const start = current.selectionStart ?? 0;
+      const end = current.selectionEnd ?? 0;
+      if (event.key === 'ArrowLeft' && start > 0) return;
+      if (event.key === 'ArrowRight' && end < current.value.length) return;
+    }
+    if (current instanceof HTMLTextAreaElement && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      const atStart = (current.selectionStart ?? 0) === 0;
+      const atEnd = (current.selectionEnd ?? 0) === current.value.length;
+      if (event.key === 'ArrowUp' && !atStart) return;
+      if (event.key === 'ArrowDown' && !atEnd) return;
     }
     if (current?.closest('[data-scrubber]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();

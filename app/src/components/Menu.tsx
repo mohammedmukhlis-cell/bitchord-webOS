@@ -224,7 +224,7 @@ export function Menu({
   }, [anchor]);
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+    panel.current?.querySelector<HTMLElement>('[role^="menuitem"], button, [tabindex="0"]')?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
@@ -256,7 +256,7 @@ export function Menu({
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [requestClose]);
+  }, [requestClose, children]);
 
   return createPortal(
     <>

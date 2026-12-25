@@ -39,7 +39,7 @@ export function artworkAtPixels(url: string, px: number): string {
     }
     if (!RESIZABLE.test(parsed.hostname)) return url;
     parsed.pathname = `${parsed.pathname.replace(/=[^/=]*$/, '')}=w${px}-h${px}-l90-rj`;
-    return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
+    return /^https?:\/\//i.test(url) ? parsed.toString() : url;
   } catch {
     if (!RESIZABLE.test(url)) return url;
     return `${url.replace(/=[^/=]*$/, '')}=w${px}-h${px}-l90-rj`;

@@ -172,24 +172,46 @@ export function replaceLinearEasing(code: string): string {
   return code.replace(/linear\((?:[^()]|\([^()]*\))*\)/g, 'cubic-bezier(0.22, 1, 0.36, 1)');
 }
 
+function scaleValue(raw: string): string {
+  const value = raw.trim();
+  if (value.endsWith('%')) {
+    const numeric = Number(value.slice(0, -1));
+    return Number.isFinite(numeric) ? String(numeric / 100) : '1';
+  }
+  return value;
+}
+
 export function replaceIndividualTransforms(code: string): string {
   return code.replace(/\{([^{}]+)\}/g, (block, body: string) => {
     const translate = /(?:^|;)\s*translate\s*:\s*([^;]+)/i.exec(body);
     const scale = /(?:^|;)\s*scale\s*:\s*([^;]+)/i.exec(body);
     if (!translate && !scale) return block;
+    const existing = /(?:^|;)\s*transform\s*:\s*([^;]+)/i.exec(body);
     let next = body
       .replace(/(?:^|;)\s*translate\s*:\s*[^;]+;?/gi, ';')
-      .replace(/(?:^|;)\s*scale\s*:\s*[^;]+;?/gi, ';');
+      .replace(/(?:^|;)\s*scale\s*:\s*[^;]+;?/gi, ';')
+      .replace(/(?:^|;)\s*transform\s*:\s*[^;]+;?/gi, ';')
+      .replace(/transition-property\s*:\s*([^;]+)/gi, (_match, props: string) =>
+        `transition-property:${props.replace(/\b(?:scale|translate)\b/g, 'transform')}`,
+      );
     const parts: string[] = [];
+    if (existing?.[1] && existing[1].trim() !== 'none') parts.push(existing[1].trim());
     if (translate) {
-      const vals = translate[1]!.trim().split(/\s+/);
-      parts.push(vals.length > 1 ? `translate(${vals[0]},${vals[1]})` : `translateX(${vals[0]})`);
+      const raw = translate[1]!.trim();
+      if (raw !== 'none') {
+        const vals = raw.split(/\s+/);
+        parts.push(vals.length > 1 ? `translate(${vals[0]},${vals[1]})` : `translate(${vals[0]},0)`);
+      }
     }
     if (scale) {
-      const vals = scale[1]!.trim().split(/\s+/);
-      parts.push(vals.length > 1 ? `scale(${vals[0]},${vals[1]})` : `scale(${vals[0]})`);
+      const raw = scale[1]!.trim();
+      if (raw !== 'none') {
+        const vals = raw.split(/\s+/).map(scaleValue);
+        parts.push(vals.length > 1 ? `scale(${vals[0]},${vals[1]})` : `scale(${vals[0]})`);
+      }
     }
-    return `{${next};transform:${parts.join(' ')};}`;
+    const transform = parts.length ? parts.join(' ') : 'none';
+    return `{${next};transform:${transform};}`;
   });
 }
 
@@ -239,18 +261,14 @@ export function downgradeCss(code: string): string {
 }
 
 export function downgradeJsEmbeddedCss(code: string): string {
-  return replaceIndividualTransforms(
-    replaceLinearEasing(
-      replaceContainIntrinsicSize(
-        replaceOklab(
-          replaceOverflowClip(
-            prefixMaskImage(
-              replaceViewportUnits(
-                expandIsWhereSelectors(
-                  replaceHasSelectors(
-                    replaceColorMix(replaceContainerQueries(code)),
-                  ),
-                ),
+  return replaceContainIntrinsicSize(
+    replaceOklab(
+      replaceOverflowClip(
+        prefixMaskImage(
+          replaceViewportUnits(
+            expandIsWhereSelectors(
+              replaceHasSelectors(
+                replaceColorMix(replaceContainerQueries(code)),
               ),
             ),
           ),

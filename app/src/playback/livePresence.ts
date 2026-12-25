@@ -64,8 +64,10 @@ export function startLivePresence(): () => void {
     }
   };
 
+  let active = true;
   const loop = async () => {
     await send(true);
+    if (!active) return;
     const base = Math.min(Math.max(intervalSec, MIN_INTERVAL_SEC), MAX_INTERVAL_SEC) * 1000;
     // ±10%, so a release that opens many tabs at once spreads out.
     timer = setTimeout(loop, base + (Math.random() * 0.2 - 0.1) * base);
@@ -94,6 +96,7 @@ export function startLivePresence(): () => void {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('pageshow', onPageShow);
   return () => {
+    active = false;
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('pageshow', onPageShow);
     onPageHide();

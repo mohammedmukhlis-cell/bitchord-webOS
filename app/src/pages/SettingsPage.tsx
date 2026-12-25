@@ -87,6 +87,7 @@ export default function SettingsPage() {
   const [proxyUrl, setProxyUrl] = useState(() => getWebOSProxyUrl());
   const [proxyToken, setProxyToken] = useState(() => getWebOSProxyToken());
   const [proxySaved, setProxySaved] = useState(false);
+  const [proxyError, setProxyError] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
@@ -165,8 +166,10 @@ export default function SettingsPage() {
                     const parsed = new URL(proxyUrl);
                     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad');
                   } catch {
+                    setProxyError('Enter a proxy URL that starts with http:// or https://');
                     return;
                   }
+                  setProxyError('');
                   setWebOSProxyConfig(proxyUrl, proxyToken);
                   void queryClient.invalidateQueries({ queryKey: extensionQueryKey });
                   void queryClient.invalidateQueries({ queryKey: ytAuthQueryKey });
@@ -177,6 +180,7 @@ export default function SettingsPage() {
               >
                 {proxySaved ? 'Saved' : 'Save'}
               </button>
+              {proxyError && <p className="mt-2 type-callout text-secondary">{proxyError}</p>}
             </div>
           </section>
         )}
