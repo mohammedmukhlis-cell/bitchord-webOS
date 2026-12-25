@@ -9,6 +9,8 @@ const forbidden = [
   ['color-mix(', 'leftover color-mix()'],
   ['100dvh', 'leftover 100dvh'],
   ['aspect-ratio:', 'leftover aspect-ratio'],
+  ['overflow:clip', 'leftover overflow:clip'],
+  ['overflow-x:clip', 'leftover overflow-x:clip'],
 ];
 
 let failed = false;

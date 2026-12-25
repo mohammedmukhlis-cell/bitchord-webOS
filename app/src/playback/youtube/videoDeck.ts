@@ -48,6 +48,7 @@ let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let listening: HTMLAudioElement | null = null;
 let combinedAudio: HTMLAudioElement | null = null;
+let hiddenPausedCombined = false;
 
 async function ensurePlayer(): Promise<shaka.Player> {
   if (player) return player;
@@ -134,7 +135,13 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     const video = getVideoElement();
     if (document.hidden) {
-      if (!video.paused) video.pause();
+      if (!video.paused) {
+        hiddenPausedCombined = Boolean(config.webOS && combinedAudio);
+        video.pause();
+      }
+    } else if (hiddenPausedCombined) {
+      hiddenPausedCombined = false;
+      void video.play().catch(() => {});
     } else {
       sync();
     }

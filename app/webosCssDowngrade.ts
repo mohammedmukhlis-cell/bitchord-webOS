@@ -166,14 +166,28 @@ export function replaceContainerQueries(code: string): string {
     .replace(/@container[^{]*\{/g, '@media all{');
 }
 
+/** `overflow: clip` landed in Chromium 90; Chromium 87 drops the declaration. */
+export function replaceOverflowClip(code: string): string {
+  return code
+    .replace(/overflow-x\s*:\s*clip\b/g, 'overflow-x:hidden')
+    .replace(/overflow-y\s*:\s*clip\b/g, 'overflow-y:hidden')
+    .replace(/overflow\s*:\s*clip\s+visible\b/g, 'overflow:hidden visible')
+    .replace(/overflow\s*:\s*visible\s+clip\b/g, 'overflow:visible hidden')
+    .replace(/overflow\s*:\s*clip\s+hidden\b/g, 'overflow:hidden')
+    .replace(/overflow\s*:\s*hidden\s+clip\b/g, 'overflow:hidden')
+    .replace(/overflow\s*:\s*clip\b/g, 'overflow:hidden');
+}
+
 export function downgradeCss(code: string): string {
-  return prefixMaskImage(
-    replaceAspectRatio(
-      replaceViewportUnits(
-        expandIsWhereSelectors(
-          replaceHasSelectors(
-            replaceColorMix(
-              replaceContainerQueries(flattenCssAtLayers(code)),
+  return replaceOverflowClip(
+    prefixMaskImage(
+      replaceAspectRatio(
+        replaceViewportUnits(
+          expandIsWhereSelectors(
+            replaceHasSelectors(
+              replaceColorMix(
+                replaceContainerQueries(flattenCssAtLayers(code)),
+              ),
             ),
           ),
         ),
@@ -183,11 +197,13 @@ export function downgradeCss(code: string): string {
 }
 
 export function downgradeJsEmbeddedCss(code: string): string {
-  return prefixMaskImage(
-    replaceViewportUnits(
-      expandIsWhereSelectors(
-        replaceHasSelectors(
-          replaceColorMix(replaceContainerQueries(code)),
+  return replaceOverflowClip(
+    prefixMaskImage(
+      replaceViewportUnits(
+        expandIsWhereSelectors(
+          replaceHasSelectors(
+            replaceColorMix(replaceContainerQueries(code)),
+          ),
         ),
       ),
     ),

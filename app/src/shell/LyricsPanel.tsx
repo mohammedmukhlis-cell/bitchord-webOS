@@ -24,6 +24,7 @@ import { isWordSynced } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+import { isCombinedVideoPlayback, useVideo } from '@/state/video';
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -236,6 +237,7 @@ function LyricsView({
   const mixing = usePlayer((s) => s.mixing);
   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
   const videoId = trackId ?? liveVideoId;
+  const pictureVideoId = useVideo((s) => s.videoId);
   const offsetMs = useLyricsSettings((s) => s.offsetMs);
   const offsetRef = useRef(offsetMs);
   const offsetEpochRef = useRef(0);
@@ -381,7 +383,7 @@ function LyricsView({
     const el = element.current;
     if (!elReady || paused || !el) return;
     const audio = getAudio();
-    if (!audio || (audio.paused && !mixing)) {
+    if (!audio || (audio.paused && !mixing && !isCombinedVideoPlayback())) {
       const sec = Math.max(0, (getPlayhead()?.sec ?? audio?.currentTime ?? 0) - getAudioOutputDelaySec());
       el.currentTime = adjustedLyricsPositionMs(Math.trunc(sec * 1000), offsetMs);
     }
@@ -409,9 +411,9 @@ function LyricsView({
       if (held) el.currentTime = adjustedLyricsPositionMs(Math.trunc(held.sec * 1000), offsetRef.current);
       return;
     }
-    if (mixing) {
-      // A loop mix plays the song from a deck while its element sits paused:
-      // follow the mix's playhead, which loops and moves at the ramped tempo.
+    if (mixing || isCombinedVideoPlayback()) {
+      // A loop mix, or webOS music-video playback, keeps the audio element paused:
+      // follow getPlayhead(), which reads the mix clock or the combined <video>.
       // A loop's wrap (or the handover) is a jump on purpose, not drift to steer out.
       const start = getPlayhead()?.sec ?? audio.currentTime;
       const clock = new LyricClock(adjustedLyricsPositionMs(start * 1000, offsetRef.current));
@@ -477,7 +479,8 @@ function LyricsView({
       audio.removeEventListener('pause', hold);
       audio.removeEventListener('play', resume);
     };
-  }, [elReady, deck, videoId, ttml, mixing, paused, status]);
+  }, [elReady, deck, videoId, pictureVideoId, ttml, mixing, paused, status]);
+
 
   // The library toggles these on itself; read the property back after the call
   // so the buttons stay in step with what the lyrics are actually showing.

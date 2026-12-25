@@ -1204,8 +1204,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error' || (restoredPositionSec !== null && prefetchedVideoId !== nowPlaying.videoId)) {
       // A stopped, restored, or failed track starts again from where it was.
-      const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
-      void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
+      const fallbackStart = restoredPositionSec ?? getPlayhead()?.sec ?? audio?.currentTime ?? 0;
+      void startAt(index, {
+        startSec: audio && prefetchedVideoId === nowPlaying.videoId ? (getPlayhead()?.sec ?? audio.currentTime) : fallbackStart,
+      });
     } else if (exclusive && exclusiveMuteHold) {
       // Muted Bit-Perfect is already silent at the hardware: this press is a pause.
       exclusiveMuteHold = false;
@@ -1213,7 +1215,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     } else if (paused) {
       if (!exclusive && prefetchedVideoId === nowPlaying.videoId && getCachedDesktopSettings()?.bitPerfectAudio) {
         prefetchedVideoId = null;
-        void startAt(index, { startSec: audio.currentTime, autoplay: true });
+        void startAt(index, { startSec: getPlayhead()?.sec ?? audio.currentTime, autoplay: true });
       } else if (exclusive) {
         if (get().muted) exclusiveMuteHold = true;
         else void front!.engine.playControl();
@@ -1384,7 +1386,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     // A video already playing is swapped for its song, at the same position.
     const audio = getAudio();
     const swapping = !!audio && (status === 'playing' || status === 'paused' || status === 'buffering' || status === 'error');
-    const startSec = audio?.currentTime ?? 0;
+    const startSec = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
     const autoplay = status !== 'paused';
     const before = get().queue[index]?.track.videoId;
     void convertMusicOnly(index).then(() => {
@@ -2077,7 +2079,7 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   const front = decks[active]!;
   const back = decks[1 - active]!;
   cancelNextPrefetch(false);
-  const wasPlaying = !front.audio.paused;
+  const wasPlaying = !(getPlayhead()?.paused ?? front.audio.paused);
   // Where this moment of the playing cut is in the other one.
   const landing = () => {
     const sec = getPlayhead()?.sec ?? front.audio.currentTime;
@@ -2576,7 +2578,11 @@ function updateMediaSession(track: NowPlaying | null) {
   // A loop mix holds the elements paused while it plays: that's playing, for the keys.
   const sounding = () =>
     graph?.dj.loopMixing ||
-    (decks?.[active]?.engine.isExclusiveActive() ? !decks[active]!.engine.isPaused() : getAudio()?.paused === false);
+    (decks?.[active]?.engine.isExclusiveActive()
+      ? !decks[active]!.engine.isPaused()
+      : isCombinedVideoPlayback()
+        ? !getVideoElement().paused
+        : getAudio()?.paused === false);
   handle('play', () => !sounding() && player().togglePlay());
   handle('pause', () => sounding() && player().togglePlay());
   handle('seekto', (details) => {
@@ -2756,7 +2762,8 @@ export const connectPlayer = {
           if (front.engine.isLoading()) void front.engine.stop().catch(() => {});
         } else {
           if (front.engine.isLoading()) void front.engine.stop().catch(() => {});
-          if (!front.audio.paused) front.audio.pause();
+          if (isCombinedVideoPlayback()) getVideoElement().pause();
+          else if (!front.audio.paused) front.audio.pause();
         }
       }
     }

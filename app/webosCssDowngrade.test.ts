@@ -4,6 +4,7 @@ import {
   expandIsWhereSelectors,
   prefixMaskImage,
   replaceHasSelectors,
+  replaceOverflowClip,
   replaceViewportUnits,
 } from './webosCssDowngrade';
 
@@ -37,5 +38,10 @@ describe('webOS CSS downgrade', () => {
     expect(output).not.toContain('aspect-ratio');
     expect(output).toContain('-webkit-mask-image');
     expect(output).toContain(':not(*)');
+  });
+
+  it('rewrites overflow clip to hidden for Chromium 87', () => {
+    expect(replaceOverflowClip('.truncate{overflow:clip visible}')).toBe('.truncate{overflow:hidden visible}');
+    expect(replaceOverflowClip('overflow-x:clip')).toBe('overflow-x:hidden');
   });
 });

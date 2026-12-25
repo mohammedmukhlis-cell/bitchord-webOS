@@ -5,13 +5,14 @@ import { getBridge } from '@/extension/bridge';
 import { extensionQueryKey } from '@/extension/useExtension';
 import { ensureYtAuth } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
-import { getAudio, isRestoredPlayback, onTrackEnded, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, isRestoredPlayback, onTrackEnded, usePlayer } from '@/state/player';
+import { isCombinedVideoPlayback } from '@/state/video';
 import { getActiveExclusivePlayheadSec } from '@/playback/exclusiveTransport';
 import { getSignedInnertube } from './youtube/innertube';
 import { trackLog } from './trackLog';
 
 /** Where the song in front is: Bit-Perfect's hardware clock while it plays, else the element. */
-const readSec = () => getActiveExclusivePlayheadSec() ?? getAudio()?.currentTime;
+const readSec = () => getActiveExclusivePlayheadSec() ?? getPlayhead()?.sec ?? getAudio()?.currentTime;
 
 /** Settings › Share Listening Activity: whether plays go to the account's YouTube Music history. On by default, as on the phone. */
 export const useHistorySettings = create<{ share: boolean; setShare: (on: boolean) => void }>()(
@@ -157,7 +158,7 @@ async function open(videoId: string): Promise<void> {
       if (!tracking || opening !== videoId) return;
       const cpn = newCpn();
       const playbackUrl = await statsUrl(tracking.playback, cpn);
-      if (opening !== videoId || usePlayer.getState().status !== 'playing' || getAudio()?.ended || isRestoredPlayback()) {
+      if (opening !== videoId || usePlayer.getState().status !== 'playing' || (!isCombinedVideoPlayback() && getAudio()?.ended) || isRestoredPlayback()) {
         return;
       }
       const status = await ping(playbackUrl);
@@ -220,7 +221,7 @@ function sample(): void {
 
   if (!session) {
     const currentAudio = getAudio();
-    if (currentAudio?.ended || isRestoredPlayback()) return;
+    if ((!isCombinedVideoPlayback() && currentAudio?.ended) || isRestoredPlayback()) return;
     if (opening === videoId || !VIDEO_ID.test(videoId)) return;
     if (!useHistorySettings.getState().share || !extensionSupportsStats()) return;
     opening = videoId;
