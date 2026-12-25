@@ -24,7 +24,11 @@ import { isWordSynced } from '@/lyrics/model';
 import { parseTtml } from '@/lyrics/parse';
 import { setKaraokeSingable, useKaraoke } from '@/playback/karaoke/store';
 import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+<<<<<<< HEAD
 import { isCombinedVideoPlayback, useVideo } from '@/state/video';
+=======
+import { config } from '@/config';
+>>>>>>> 14eed47 (Hide desktop-only webOS UI and guard missing TV browser APIs)
 import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 import { LyricsSettings } from './LyricsSettings';
 
@@ -817,7 +821,7 @@ export function LyricsPanel({
         flushTop={darkSurface}
         singable={singable}
       />
-      <KaraokeNote singable={singable} />
+      {!config.webOS && <KaraokeNote singable={singable} />}
       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
         <PermissionNotice origins={ungranted} />

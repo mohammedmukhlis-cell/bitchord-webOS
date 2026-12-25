@@ -130,7 +130,7 @@ export default function PlaybackSettingsPage() {
             checked={autoplay}
             onChange={setAutoplay}
           />
-          <label
+          {!config.webOS && <label
             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
           >
             <span className={settingsUi.rowIcon} aria-hidden="true">
@@ -153,7 +153,8 @@ export default function PlaybackSettingsPage() {
               options={CROSSFADE_CHOICES.map((seconds) => ({ value: seconds, label: seconds === 0 ? 'Off' : `${seconds} seconds` }))}
               onChange={setCrossfade}
             />
-          </label>
+          </label>}
+          {!config.webOS && (
           <Toggle
             label="Automix"
             detail="Beat-matched DJ blends between songs. Overrides Crossfade."
@@ -162,8 +163,9 @@ export default function PlaybackSettingsPage() {
             disabled={mixingHeld}
             onChange={(on) => (on ? automixWarning.turnOn() : setAutomix(false))}
           />
-          {automixWarning.dialog}
-          {automix && (
+          )}
+          {!config.webOS && automixWarning.dialog}
+          {!config.webOS && automix && (
             <label
               className={`${settingsUi.controlRow} ${mixingHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
             >
@@ -202,7 +204,7 @@ export default function PlaybackSettingsPage() {
             onChange={setSyncSong}
           />
         </section>
-        {automix && (
+        {!config.webOS && automix && (
           <p className={`${settingsUi.footer} ${mixingHeld ? 'opacity-50' : ''}`}>
             Automix finds each song’s tempo, key and phrases, then blends on the beat: the next song is time-stretched to match, and
             the bass swaps over halfway. Where it can, it loops a few instrumental bars of each song and ramps the tempo between

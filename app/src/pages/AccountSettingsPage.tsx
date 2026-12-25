@@ -53,20 +53,22 @@ export default function AccountSettingsPage() {
             <span className={settingsUi.integrationName}>YouTube Music</span>
             <span className={settingsUi.value}>{youtubeText(yt)}</span>
           </div>
-          <div className={settingsUi.integration}>
-            <Glyph Icon={SiSpotify} color="#1ed760" />
-            <span className={settingsUi.integrationName}>Spotify</span>
-            {present ? <SpotifyIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
-          </div>
-          {present && discord.state === 'ready' && discord.discord.available && (
+          {!config.webOS && (
+            <div className={settingsUi.integration}>
+              <Glyph Icon={SiSpotify} color="#1ed760" />
+              <span className={settingsUi.integrationName}>Spotify</span>
+              {present ? <SpotifyIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
+            </div>
+          )}
+          {!config.webOS && present && discord.state === 'ready' && discord.discord.available && (
             <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
           )}
           {!config.desktop && (
             <LinkRow
               to="/extension"
               icon={<Glyph Icon={MdOutlineExtension} color="#636366" />}
-              title="BitChord Extension"
-              value={present ? `v${extension.extension.info.version}` : 'Not installed'}
+              title={config.webOS ? 'TV Companion' : 'BitChord Extension'}
+              value={present ? (config.webOS ? 'Connected' : `v${extension.extension.info.version}`) : config.webOS ? 'Not configured' : 'Not installed'}
             />
           )}
         </section>

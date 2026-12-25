@@ -65,10 +65,10 @@ const LIBRARY: NavItem[] = [
     label: LIBRARY_SECTIONS[section].title,
     Icon: LIBRARY_ICONS[section],
   })),
-  { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
+  ...(config.webOS ? [] : [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }]),
 ];
 
-const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
+const DOWNLOADS_ONLY: NavItem[] = config.webOS ? [] : [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
 
 // A sidebar row; NavLink sets aria-current on the page's own row.
 const item =
@@ -291,7 +291,7 @@ export function Sidebar() {
               <span className={icon}>
                 <MdOutlineExtension size={18} />
               </span>
-              <span className={navLabel}>BitChord Extension</span>
+              <span className={navLabel}>{config.webOS ? 'TV Companion' : 'BitChord Extension'}</span>
               {update.state === 'available' && (
                 <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
                   Update
@@ -322,6 +322,8 @@ export function Sidebar() {
               <div className="min-w-0 flex-1">
                 <AccountButton />
               </div>
+            ) : config.webOS ? (
+              <span className="ps-1 type-callout text-secondary">BitChord for LG TV</span>
             ) : (
               <a className="inline-flex items-center gap-1 ps-1 type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
                 <span>Get the Android app</span>
