@@ -31,7 +31,7 @@ import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
-import { getVideoElement, isCombinedVideoPlayback } from '@/state/video';
+import { getVideoElement, isCombinedVideoPlayback, setPendingCombinedPlay } from '@/state/video';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -1491,13 +1491,21 @@ async function startAt(
     }
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
+    const webosVideo = config.webOS && Boolean(entry.track.video);
+    if (webosVideo) setPendingCombinedPlay(autoplay);
+    const track = await deck.engine.load(entry.track.videoId, {
+      startSec,
+      autoplay: autoplay && !webosVideo,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+    });
     if (token !== loadToken || remote()) {
       if (remote()) void deck.engine.stop().catch(() => {});
       return;
     }
     applyTrack(track, entry.track);
     if (deck.engine.isExclusiveActive()) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
+    else if (webosVideo) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
     else if (!autoplay) usePlayer.setState({ status: 'paused' });
     if (preserveDisplay || startSec > 0) {
       usePlayer.setState((s) => ({ deck: s.deck + 1 }));
@@ -1568,6 +1576,14 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
         front.engine.pauseControl();
         usePlayer.setState({ status: 'paused' });
       }
+    } else if (isCombinedVideoPlayback()) {
+      const video = getVideoElement();
+      video.currentTime = 0;
+      if (autoplay) {
+        video.muted = false;
+        void video.play();
+        usePlayer.setState({ status: 'playing' });
+      } else usePlayer.setState({ status: 'paused' });
     } else if (audio) {
       audio.currentTime = 0;
       if (autoplay) {
@@ -2097,7 +2113,14 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   let track: LoadedTrack;
   try {
     // A music video is heard for its own audio, so no addon stands in for it.
-    track = await back.engine.load(target.videoId, { startSec, autoplay: wasPlaying, meta: metaOf(target), isVideo: targetIsVideo });
+    const webosVideo = config.webOS && targetIsVideo;
+    if (webosVideo) setPendingCombinedPlay(wasPlaying);
+    track = await back.engine.load(target.videoId, {
+      startSec,
+      autoplay: wasPlaying && !webosVideo,
+      meta: metaOf(target),
+      isVideo: targetIsVideo,
+    });
   } catch (error) {
     if (fade?.token === token) {
       fade = null;

@@ -999,7 +999,7 @@ export function FullScreenPlayer() {
             <div className="mt-3.5">
               <Scrubber paused={isClosing} />
             </div>
-            <div className="mx-auto mt-[clamp(8px,1.6vh,16px)] w-[min(100%,315px)]">
+            <div className={`mx-auto mt-[clamp(8px,1.6vh,16px)] ${config.webOS ? 'w-[min(100%,520px)]' : 'w-[min(100%,315px)]'}`}>
               <Transport />
             </div>
           </div>

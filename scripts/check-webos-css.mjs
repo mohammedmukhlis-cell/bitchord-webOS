@@ -8,9 +8,9 @@ const forbidden = [
   [':where(', 'leftover :where()'],
   ['color-mix(', 'leftover color-mix()'],
   ['100dvh', 'leftover 100dvh'],
-  ['aspect-ratio:', 'leftover aspect-ratio'],
   ['overflow:clip', 'leftover overflow:clip'],
   ['overflow-x:clip', 'leftover overflow-x:clip'],
+  ['@container', 'leftover @container'],
 ];
 
 let failed = false;
@@ -23,8 +23,12 @@ for (const name of readdirSync(assetsDir)) {
       failed = true;
     }
   }
-  if (name.endsWith('.css') && /(?<!-webkit-)mask-image\s*:/.test(text)) {
+  if (/(?<!-webkit-)mask-image\s*:/.test(text)) {
     console.error(`${name}: unprefixed mask-image`);
+    failed = true;
+  }
+  if (/\bin oklab\b|\boklab\(|\bin oklch\b|\boklch\(/.test(text)) {
+    console.error(`${name}: leftover oklab/oklch color syntax`);
     failed = true;
   }
 }

@@ -2,11 +2,13 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { collectGarbage } from '@/lib/gc';
 import { config } from '@/config';
 import { proxied } from '@/addons/media';
+import { authorizeProxyRequest } from '@/utils/webosProxy';
 import {
   getVideoElement,
   qualityLabel,
   setCombinedVideoPlayback,
   setVideoQuality,
+  takePendingCombinedPlay,
   useVideo,
   type VideoQuality,
 } from '@/state/video';
@@ -49,7 +51,6 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let listening: HTMLAudioElement | null = null;
 let combinedAudio: HTMLAudioElement | null = null;
 let hiddenPausedCombined = false;
-
 async function ensurePlayer(): Promise<shaka.Player> {
   if (player) return player;
   const created = new shaka.Player();
@@ -72,6 +73,7 @@ async function ensurePlayer(): Promise<shaka.Player> {
   if (config.webOS) {
     created.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
       request.uris = request.uris.map(proxied);
+      authorizeProxyRequest(request);
     });
   }
   created.addEventListener('error', (event) => {
@@ -111,7 +113,7 @@ function reportActive(target: shaka.Player) {
 /** The deck in front changed track, or recovered it: show its picture, if it has one. */
 export function followVideo(engine: YouTubeEngine, audio: HTMLAudioElement): void {
   source = { engine, audio };
-  listen(audio);
+  if (!config.webOS) listen(audio);
   void refresh();
 }
 
@@ -142,7 +144,7 @@ if (typeof document !== 'undefined') {
     } else if (hiddenPausedCombined) {
       hiddenPausedCombined = false;
       void video.play().catch(() => {});
-    } else {
+    } else if (!config.webOS) {
       sync();
     }
   });
@@ -212,7 +214,7 @@ function enterCombinedPlayback() {
   const alreadyCombined = combinedAudio === audio && !video.muted;
   combinedAudio = audio;
   const resumeAt = alreadyCombined ? video.currentTime : audio.currentTime;
-  const wasPlaying = alreadyCombined ? !video.paused : !audio.paused;
+  const wasPlaying = alreadyCombined ? !video.paused : (!audio.paused || takePendingCombinedPlay());
   audio.pause();
   video.muted = false;
   video.volume = audio.volume;
@@ -288,6 +290,7 @@ function listen(audio: HTMLAudioElement) {
 
 /** Holds the picture to the audio: same play state, same rate, the same moment. */
 function sync() {
+  if (config.webOS) return;
   const audio = source?.audio;
   const video = getVideoElement();
   if (!audio || !loaded || useVideo.getState().videoId !== loaded || video.readyState < HTMLMediaElement.HAVE_METADATA) return;

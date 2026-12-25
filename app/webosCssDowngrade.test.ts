@@ -4,6 +4,7 @@ import {
   expandIsWhereSelectors,
   prefixMaskImage,
   replaceHasSelectors,
+  replaceOklab,
   replaceOverflowClip,
   replaceViewportUnits,
 } from './webosCssDowngrade';
@@ -35,7 +36,7 @@ describe('webOS CSS downgrade', () => {
     expect(output).not.toContain(':has(');
     expect(output).not.toContain('color-mix(');
     expect(output).not.toContain('100dvh');
-    expect(output).not.toContain('aspect-ratio');
+    expect(output).toContain('aspect-ratio:16/9');
     expect(output).toContain('-webkit-mask-image');
     expect(output).toContain(':not(*)');
   });
@@ -43,5 +44,9 @@ describe('webOS CSS downgrade', () => {
   it('rewrites overflow clip to hidden for Chromium 87', () => {
     expect(replaceOverflowClip('.truncate{overflow:clip visible}')).toBe('.truncate{overflow:hidden visible}');
     expect(replaceOverflowClip('overflow-x:clip')).toBe('overflow-x:hidden');
+  });
+
+  it('rewrites oklab interpolation to srgb', () => {
+    expect(replaceOklab('linear-gradient(90deg in oklab, red, blue)')).toBe('linear-gradient(90deg in srgb, red, blue)');
   });
 });

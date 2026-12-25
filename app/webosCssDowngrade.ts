@@ -148,15 +148,17 @@ export function prefixMaskImage(code: string): string {
   return code.replace(/(^|[^-\w])mask-image\s*:/g, '$1-webkit-mask-image:');
 }
 
+/** Chromium 87 ignores `aspect-ratio`; keep the declaration and rely on existing `@supports` fallbacks. */
 export function replaceAspectRatio(code: string): string {
-  return code.replace(/aspect-ratio\s*:\s*([^;}{]+);?/g, (_match, raw: string) => {
-    const value = raw.trim();
-    const parts = value.split('/').map((part) => Number(part.trim()));
-    const ratio = parts.length === 2 && parts[1] ? parts[0]! / parts[1]! : Number(value);
-    if (!Number.isFinite(ratio) || ratio <= 0) return '';
-    const padding = `${(100 / ratio).toFixed(4)}%`;
-    return `height:0;padding-bottom:${padding};`;
-  });
+  return code;
+}
+
+export function replaceOklab(code: string): string {
+  return code
+    .replace(/\s+in\s+oklab\b/gi, ' in srgb')
+    .replace(/\s+in\s+oklch\b/gi, ' in srgb')
+    .replace(/oklab\([^)]*\)/gi, 'rgb(128, 128, 128)')
+    .replace(/oklch\([^)]*\)/gi, 'rgb(128, 128, 128)');
 }
 
 export function replaceContainerQueries(code: string): string {
@@ -179,14 +181,16 @@ export function replaceOverflowClip(code: string): string {
 }
 
 export function downgradeCss(code: string): string {
-  return replaceOverflowClip(
-    prefixMaskImage(
-      replaceAspectRatio(
-        replaceViewportUnits(
-          expandIsWhereSelectors(
-            replaceHasSelectors(
-              replaceColorMix(
-                replaceContainerQueries(flattenCssAtLayers(code)),
+  return replaceOklab(
+    replaceOverflowClip(
+      prefixMaskImage(
+        replaceAspectRatio(
+          replaceViewportUnits(
+            expandIsWhereSelectors(
+              replaceHasSelectors(
+                replaceColorMix(
+                  replaceContainerQueries(flattenCssAtLayers(code)),
+                ),
               ),
             ),
           ),
@@ -197,12 +201,14 @@ export function downgradeCss(code: string): string {
 }
 
 export function downgradeJsEmbeddedCss(code: string): string {
-  return replaceOverflowClip(
-    prefixMaskImage(
-      replaceViewportUnits(
-        expandIsWhereSelectors(
-          replaceHasSelectors(
-            replaceColorMix(replaceContainerQueries(code)),
+  return replaceOklab(
+    replaceOverflowClip(
+      prefixMaskImage(
+        replaceViewportUnits(
+          expandIsWhereSelectors(
+            replaceHasSelectors(
+              replaceColorMix(replaceContainerQueries(code)),
+            ),
           ),
         ),
       ),

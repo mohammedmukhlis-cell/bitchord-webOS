@@ -42,6 +42,18 @@ html.webos [data-full-screen] [data-fs-corner] {
   width: 48px;
   height: 48px;
 }
+html.webos [data-full-screen] .top-4 {
+  top: 4.5vh;
+}
+html.webos [data-full-screen] .left-5 {
+  left: 4.5vw;
+}
+html.webos [data-full-screen] .right-5 {
+  right: 4.5vw;
+}
+html.webos [data-full-screen] .bottom-5 {
+  bottom: 4.5vh;
+}
 html.webos [data-full-screen] .type-\[600_17px\/22px\] {
   font-size: 28px;
   line-height: 34px;
