@@ -13,7 +13,7 @@ import { detailFooter } from './pageStyles';
 
 /** A playlist (report §14): header, then the artwork track list, loading on as you scroll. */
 export default function PlaylistPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  const id = useParams().id ?? '';
   const { missing } = useYouTubeReady();
   const playlist = usePlaylist(id);
   const header = playlist.data?.pages[0]?.header ?? null;

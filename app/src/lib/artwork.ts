@@ -30,6 +30,18 @@ export function highestArtwork(url: string): string {
 
 /** A square artwork at an exact pixel size (Media Session, canvases). */
 export function artworkAtPixels(url: string, px: number): string {
-  if (!RESIZABLE.test(url)) return url;
-  return `${url.replace(/=[^/=]*$/, '')}=w${px}-h${px}-l90-rj`;
+  try {
+    const parsed = new URL(url, 'https://local.invalid');
+    const inner = parsed.searchParams.get('url');
+    if (inner) {
+      parsed.searchParams.set('url', artworkAtPixels(inner, px));
+      return parsed.toString();
+    }
+    if (!RESIZABLE.test(parsed.hostname)) return url;
+    parsed.pathname = `${parsed.pathname.replace(/=[^/=]*$/, '')}=w${px}-h${px}-l90-rj`;
+    return url.startsWith('http') ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
+  } catch {
+    if (!RESIZABLE.test(url)) return url;
+    return `${url.replace(/=[^/=]*$/, '')}=w${px}-h${px}-l90-rj`;
+  }
 }

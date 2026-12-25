@@ -418,7 +418,13 @@ function connect(): void {
     const { code } = useParty.getState();
     if (id !== loopId || !code || !token || !server) return;
     useParty.setState({ connection: 'connecting' });
-    const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/ws/parties/${code}`, ['bitchord.v1', `bitchord.token.${token}`]);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(`${server.replace(/^http/i, 'ws')}/ws/parties/${code}`, ['bitchord.v1', `bitchord.token.${token}`]);
+    } catch {
+      useParty.setState({ connection: 'offline', error: 'Could not open the party connection' });
+      return;
+    }
     socket = ws;
     let opened = false;
     ws.onopen = () => {

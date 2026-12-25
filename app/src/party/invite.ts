@@ -18,7 +18,8 @@ export function sanitizeServerUrl(raw: string | null | undefined): string | null
   if (!trimmed) return null;
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
-    return new URL(withScheme).host ? withScheme : null;
+    const parsed = new URL(withScheme);
+    return parsed.host ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}` : null;
   } catch {
     return null;
   }

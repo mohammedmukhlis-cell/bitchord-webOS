@@ -204,6 +204,8 @@ function useLatestRelease(item: MusicItem): {
         }
       }
       playTrack(item);
+    } catch {
+      // A failed album or playlist lookup should not become an unhandled rejection.
     } finally {
       setPlaying(false);
     }
@@ -440,7 +442,7 @@ function AboutSignature({
  * colour behind the whole page, and its colour on the Play button.
  */
 export default function ArtistPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  const id = useParams().id ?? '';
   const { missing } = useYouTubeReady();
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);

@@ -2,8 +2,12 @@
 export async function sha256Hex(value: string): Promise<string> {
   const data = new TextEncoder().encode(value);
   if (typeof globalThis.crypto?.subtle?.digest === 'function') {
-    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-    return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    try {
+      const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+      return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return sha256Fallback(data);
+    }
   }
   return sha256Fallback(data);
 }

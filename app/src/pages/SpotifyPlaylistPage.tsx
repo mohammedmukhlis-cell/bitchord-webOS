@@ -25,7 +25,7 @@ import { detailFooter } from './pageStyles';
  * (SpotifyImportAlert), with the songs that found nothing left out and named.
  */
 export default function SpotifyPlaylistPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  const id = useParams().id ?? '';
   const extension = useExtension();
   const signedIn = useSpotifySignedIn();
   const info = useSpotifyPlaylistInfo(id);
