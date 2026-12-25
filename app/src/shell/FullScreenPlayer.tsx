@@ -35,6 +35,7 @@ import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { QualityBadge } from './QualityBadge';
+import { config } from '@/config';
 import { useScrubber } from './useScrubber';
 import { VersionLoadingSheen, useVersionSwitching } from './VersionSheen';
 import { VideoQuality } from './VideoQuality';
@@ -798,7 +799,7 @@ export function FullScreenPlayer() {
         ref={rootRef}
         // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
         // --art, the artwork's side: Apple's 461px at 1440px wide, and never taller than the screen leaves room for.
-        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:min(32vw,calc(100dvh-330px),720px)] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
+        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:min(32vw,calc(100vh-330px),720px)] max-md:[--art:min(84vw,calc(100vh-330px),420px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Now Playing"
@@ -821,7 +822,7 @@ export function FullScreenPlayer() {
         </div>
       )}
 
-      <button
+      {!config.webOS && <button
         type="button"
         data-fs-grabber
         className={`group/grabber absolute top-0 left-1/2 z-2 flex h-9 w-28 -translate-x-1/2 touch-none cursor-grab items-start justify-center pt-2.5 transition-opacity duration-300 focus-visible:outline-none active:cursor-grabbing${hidden}`}
@@ -835,7 +836,7 @@ export function FullScreenPlayer() {
         }}
       >
         <span className="h-1 w-9 rounded-pill bg-white/30 transition-[width,background-color] duration-150 group-hover/grabber:w-11 group-hover/grabber:bg-white/55 group-focus-visible/grabber:bg-white/65" />
-      </button>
+      </button>}
 
       <button ref={close} data-fs-corner className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
         <ChevronDown size={22} />
@@ -860,7 +861,7 @@ export function FullScreenPlayer() {
       {/* Shown except when the window is already maximized (the player already fills the
           screen there). In OS full screen it becomes an exit toggle, so the user can
           leave full screen from the app. */}
-      {showWindowFullScreen && (
+      {showWindowFullScreen && !config.webOS && (
         <button
           data-fs-corner
           className={`${corner} top-4 ${videoLyricsOpen ? 'right-5 sm:right-[360px]' : 'right-5'}`}

@@ -1,6 +1,15 @@
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { collectGarbage } from '@/lib/gc';
-import { getVideoElement, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
+import { config } from '@/config';
+import { proxied } from '@/addons/media';
+import {
+  getVideoElement,
+  qualityLabel,
+  setCombinedVideoPlayback,
+  setVideoQuality,
+  useVideo,
+  type VideoQuality,
+} from '@/state/video';
 import { trackLog } from '../trackLog';
 import type { YouTubeEngine } from './engine';
 
@@ -38,16 +47,18 @@ let loadedMini: boolean | null = null;
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let listening: HTMLAudioElement | null = null;
+let combinedAudio: HTMLAudioElement | null = null;
 
 async function ensurePlayer(): Promise<shaka.Player> {
   if (player) return player;
   const created = new shaka.Player();
   created.configure({
-    manifest: { disableAudio: true, disableText: true, disableThumbnails: true },
+    manifest: { disableAudio: !config.webOS, disableText: true, disableThumbnails: true },
     // H.264 first: every browser decodes it in hardware. A picked height above
     // the H.264 ladder arrives as a manifest with only that height in it
-    // (engine.videoStream), so this falls through to VP9 or AV1 there.
-    preferredVideoCodecs: ['avc1', 'vp9', 'av01'],
+    // (engine.videoStream), so this falls through to VP9. AV1 is skipped on
+    // webOS, where hardware decode is H.264/VP9.
+    preferredVideoCodecs: config.webOS ? ['avc1', 'vp9'] : ['avc1', 'vp9', 'av01'],
     preferredDecodingAttributes: ['smooth', 'powerEfficient'],
     streaming: {
       bufferingGoal: FULL_BUFFER_GOAL_SEC,
@@ -57,6 +68,11 @@ async function ensurePlayer(): Promise<shaka.Player> {
     },
   });
   await created.attach(getVideoElement());
+  if (config.webOS) {
+    created.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
+      request.uris = request.uris.map(proxied);
+    });
+  }
   created.addEventListener('error', (event) => {
     const error = (event as unknown as { detail: shaka.util.Error }).detail;
     trackLog.d(`video: Shaka error ${error.code} (severity ${error.severity})`, loaded);
@@ -132,7 +148,7 @@ async function refresh(): Promise<void> {
   const wanted = source && surfaces > 0 ? source : null;
   const stream = wanted
     ? await wanted.engine
-        .videoStream(miniOnly ? null : quality === 'auto' ? null : quality, miniOnly ? MINI_VIDEO_MAX_HEIGHT : null)
+        .videoStream(miniOnly ? null : quality === 'auto' ? null : quality, miniOnly ? MINI_VIDEO_MAX_HEIGHT : null, config.webOS)
         .catch(() => null)
     : null;
   if (run !== generation) return;
@@ -143,7 +159,7 @@ async function refresh(): Promise<void> {
   if (stream.videoId === loaded && quality === loadedQuality && miniOnly === loadedMini) return;
   // A quality or mini/full tier change reloads the same picture, picking up where it was.
   // Its surface stays on screen through the swap so we avoid flashing back to static art.
-  const resumeAt = wanted!.audio.currentTime;
+  const resumeAt = config.webOS && combinedAudio ? getVideoElement().currentTime : wanted!.audio.currentTime;
   await unload(stream.videoId === loaded);
   loaded = stream.videoId;
   loadedQuality = quality;
@@ -162,8 +178,11 @@ async function refresh(): Promise<void> {
     const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
     trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);
     useVideo.setState({ videoId: stream.videoId, aspect: stream.aspect, heights: stream.heights, activeHeight: active?.height ?? null });
-    sync();
-    timer ??= setInterval(sync, SYNC_EVERY_MS);
+    if (config.webOS) enterCombinedPlayback();
+    else {
+      sync();
+      timer ??= setInterval(sync, SYNC_EVERY_MS);
+    }
   } catch (error) {
     if (run !== generation) return;
     trackLog.w(`video: couldn't load the picture: ${error instanceof Error ? error.message : String(error)}`, stream.videoId);
@@ -179,6 +198,53 @@ async function refresh(): Promise<void> {
   }
 }
 
+function enterCombinedPlayback() {
+  const audio = source?.audio;
+  const video = getVideoElement();
+  if (!audio) return;
+  const alreadyCombined = combinedAudio === audio && !video.muted;
+  combinedAudio = audio;
+  const resumeAt = alreadyCombined ? video.currentTime : audio.currentTime;
+  const wasPlaying = alreadyCombined ? !video.paused : !audio.paused;
+  audio.pause();
+  video.muted = false;
+  video.volume = audio.volume;
+  if (Number.isFinite(resumeAt)) video.currentTime = resumeAt;
+  setCombinedVideoPlayback(true);
+  const relay = (type: string) => audio.dispatchEvent(new Event(type));
+  video.onplay = () => relay('play');
+  video.onplaying = () => relay('playing');
+  video.onpause = () => {
+    if (!video.ended) relay('pause');
+  };
+  video.onwaiting = () => relay('waiting');
+  video.onended = () => relay('ended');
+  video.ontimeupdate = () => relay('timeupdate');
+  video.onseeked = () => relay('seeked');
+  if (wasPlaying) void video.play().catch(() => {});
+}
+
+function leaveCombinedPlayback() {
+  if (!config.webOS) return;
+  const audio = combinedAudio ?? source?.audio;
+  const video = getVideoElement();
+  const resumeAt = video.currentTime;
+  const wasPlaying = !video.paused;
+  combinedAudio = null;
+  video.pause();
+  video.muted = true;
+  video.onplay = null;
+  video.onplaying = null;
+  video.onpause = null;
+  video.onwaiting = null;
+  video.onended = null;
+  video.ontimeupdate = null;
+  video.onseeked = null;
+  setCombinedVideoPlayback(false);
+  if (audio && Number.isFinite(resumeAt)) audio.currentTime = resumeAt;
+  if (audio && wasPlaying) void audio.play().catch(() => {});
+}
+
 /** Stops the picture player; [keepPicture] keeps Shaka attached for a seamless same-video reload. */
 async function unload(keepPicture = false): Promise<void> {
   if (timer) clearInterval(timer);
@@ -186,6 +252,7 @@ async function unload(keepPicture = false): Promise<void> {
   loaded = null;
   loadedQuality = null;
   loadedMini = null;
+  if (!keepPicture) leaveCombinedPlayback();
   if (!keepPicture) {
     useVideo.setState({ videoId: null, heights: [], activeHeight: null });
     if (player) {

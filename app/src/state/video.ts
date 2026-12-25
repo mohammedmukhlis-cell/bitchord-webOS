@@ -69,6 +69,16 @@ export function qualityLabel(height: number): string {
 }
 
 let element: HTMLVideoElement | null = null;
+/** webOS plays music-video audio+picture on this one element so WebAppMgr stays within one media player. */
+let combinedPlayback = false;
+
+export function isCombinedVideoPlayback(): boolean {
+  return combinedPlayback;
+}
+
+export function setCombinedVideoPlayback(active: boolean): void {
+  combinedPlayback = active;
+}
 
 export function getVideoElement(): HTMLVideoElement {
   if (!element) {

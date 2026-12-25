@@ -8,7 +8,8 @@ import { desktop } from '@/desktop';
 import { getBridge } from '@/extension/bridge';
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
 import { LyricClock } from '@/lyrics/clock';
-import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
+import { onUngrantedChange, recheckGrants, ungrantedOrigins } from '@/lyrics/http';
+import { config } from '@/config';
 import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
 import {
   adjustedLyricsPositionMs,
@@ -134,7 +135,7 @@ const FAR_LINES =
  */
 const DARK_CONTRAST = `
   :host(:not([data-light])) {
-    --lyplus-text-secondary: color-mix(in srgb, var(--lyplus-lyrics-palette), transparent 28%);
+    --lyplus-text-secondary: rgba(255, 255, 255, 0.72);
   }
 `;
 
@@ -160,23 +161,30 @@ const LIGHT_THEME = `
     opacity: 1 !important;
     color: var(--lyrics-inactive, #8E8E93) !important;
   }
-  :host([data-light]) .lyrics-line:is(.active, .pre-active) {
+  :host([data-light]) .lyrics-line.active,
+  :host([data-light]) .lyrics-line.pre-active {
     opacity: 1 !important;
     color: #222225;
   }
-  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
-  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable span.char {
+  :host([data-light]) .lyrics-line.active:not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
+  :host([data-light]) .lyrics-line.pre-active:not(.lyrics-gap) .lyrics-syllable.no-chars:not(.line-synced),
+  :host([data-light]) .lyrics-line.active:not(.lyrics-gap) .lyrics-syllable span.char,
+  :host([data-light]) .lyrics-line.pre-active:not(.lyrics-gap) .lyrics-syllable span.char {
     background-color: #8E8E93;
   }
-  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.finished:not(.has-chars),
-  :host([data-light]) .lyrics-line:is(.active, .pre-active):not(.lyrics-gap) .lyrics-syllable.finished span.char {
+  :host([data-light]) .lyrics-line.active:not(.lyrics-gap) .lyrics-syllable.finished:not(.has-chars),
+  :host([data-light]) .lyrics-line.pre-active:not(.lyrics-gap) .lyrics-syllable.finished:not(.has-chars),
+  :host([data-light]) .lyrics-line.active:not(.lyrics-gap) .lyrics-syllable.finished span.char,
+  :host([data-light]) .lyrics-line.pre-active:not(.lyrics-gap) .lyrics-syllable.finished span.char {
     background-color: #222225;
   }
-  :host([data-light]) .lyrics-line:is(.active, .pre-active) .lyrics-syllable.line-synced {
+  :host([data-light]) .lyrics-line.active .lyrics-syllable.line-synced,
+  :host([data-light]) .lyrics-line.pre-active .lyrics-syllable.line-synced {
     opacity: 1 !important;
     color: #222225 !important;
   }
-  :host([data-light]) .lyrics-line:is(.active, .pre-active) .lyrics-syllable.line-synced span.char {
+  :host([data-light]) .lyrics-line.active .lyrics-syllable.line-synced span.char,
+  :host([data-light]) .lyrics-line.pre-active .lyrics-syllable.line-synced span.char {
     background-image: none !important;
     background-color: #222225 !important;
   }
@@ -299,7 +307,8 @@ function LyricsView({
             target.style.setProperty('--lyrics-top-fade', `${px}px`);
           };
           fade();
-          scroller.addEventListener('scroll', fade, { passive: true, signal: unmounted.signal });
+          scroller.addEventListener('scroll', fade, { passive: true });
+          unmounted.signal.addEventListener('abort', () => scroller.removeEventListener('scroll', fade), { once: true });
         }
       }
       if (unmounted.signal.aborted || appliedTtml.current !== initialTtml) return;
@@ -492,13 +501,13 @@ function LyricsView({
         ref={host}
         className={
           full
-            ? 'flex min-h-0 flex-1 [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
+            ? 'flex min-h-0 flex-1 [-webkit-mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)] [mask-image:linear-gradient(180deg,transparent,#000_var(--lyrics-top-fade,0px),#000_50%,transparent)]'
             : 'flex min-h-0 flex-1'
         }
       />
       {/* A floating glass capsule over the lines, revealed with the provider
           picker on hover; the same control in the side panel and full screen. */}
-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
+      <div className={`liquid-glass absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 transition-[opacity,scale] duration-200 ease-out ${config.webOS ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 scale-[0.98] group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'}`}>
         <button
           type="button"
           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
@@ -569,7 +578,7 @@ function ProviderPicker({
     <div
       className={
         full
-          ? 'flex items-center justify-between pb-1 opacity-0 transition-opacity duration-200 group-hover/panel:opacity-100 focus-within:opacity-100'
+          ? `flex items-center justify-between pb-1 transition-opacity duration-200 ${config.webOS ? 'opacity-100' : 'opacity-0 group-hover/panel:opacity-100 focus-within:opacity-100'}`
           : `pointer-events-none absolute inset-x-0 ${flushTop ? 'top-2' : PANEL_TOP} z-10 flex justify-center px-4 pt-1.5`
       }
     >
@@ -577,7 +586,7 @@ function ProviderPicker({
         className={
           full
             ? 'contents'
-            : 'liquid-glass relative flex items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'
+            : `liquid-glass relative flex items-center gap-1 rounded-pill p-1 transition-[opacity,scale] duration-200 ease-out ${config.webOS ? 'pointer-events-auto opacity-100' : 'opacity-0 scale-[0.98] group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100'}`
         }
       >
         <button
@@ -588,7 +597,7 @@ function ProviderPicker({
           <span>{label}</span>
           <ChevronDown size={14} />
         </button>
-        <KaraokeControl singable={singable} />
+        {!config.webOS && <KaraokeControl singable={singable} />}
         <button
           className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
           aria-label="Lyric settings"
@@ -645,7 +654,7 @@ function PermissionNotice({ origins }: { origins: string[] }) {
       <button
         className="flex-none type-callout-emphasized text-key"
         // The notice stays until the extension confirms the grant (checked when this tab comes back).
-        onClick={() => void getBridge()?.call('lyrics.requestPermissions', { origins })}
+        onClick={() => void getBridge()?.call('lyrics.requestPermissions', { origins }).then(() => recheckGrants())}
       >
         Allow
       </button>
@@ -677,7 +686,7 @@ function CanvasBackdrop({ url }: { url: string }) {
     <video
       ref={video}
       key={url}
-      className="absolute top-[-5%] left-[-5%] -z-1 size-[27.5%] origin-[0_0] scale-400 object-cover opacity-0 blur-[3px] transition-opacity duration-600 [mask-image:linear-gradient(to_bottom,rgb(0_0_0/1),rgb(0_0_0/0.85))] data-ready:opacity-85"
+          className="absolute top-[-5%] left-[-5%] -z-1 size-[27.5%] origin-[0_0] scale-400 object-cover opacity-0 blur-[3px] transition-opacity duration-600 [-webkit-mask-image:linear-gradient(to_bottom,rgb(0_0_0/1),rgb(0_0_0/0.85))] [mask-image:linear-gradient(to_bottom,rgb(0_0_0/1),rgb(0_0_0/0.85))] data-ready:opacity-85"
       data-ready={ready || undefined}
       src={url}
       muted
@@ -785,7 +794,7 @@ export function LyricsPanel({
       ? '[--systemPrimary:#ffffffeb] [--systemSecondary:#ffffffa3] [--labelDivider:#ffffff1f]'
       : isDarkTheme
         ? ''
-        : '[--systemPrimary:#222225] [--systemSecondary:#6e6e73] [--labelDivider:#0000001a] [--lyrics-inactive:color-mix(in_srgb,#222225_55%,transparent)]';
+        : '[--systemPrimary:#222225] [--systemSecondary:#6e6e73] [--labelDivider:#0000001a] [--lyrics-inactive:#8E8E93]';
   const empty = full
     ? 'flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center type-title-3 text-secondary'
     : 'flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-20 text-center type-[400_12px/16px] text-secondary';

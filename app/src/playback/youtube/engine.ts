@@ -1436,7 +1436,7 @@ export class YouTubeEngine {
    * ladder stops at 1080p, so 1440p and 2160p are only reachable with the
    * manifest cut down to them.
    */
-  async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
+  async videoStream(height: number | null = null, maxHeight: number | null = null, withAudio = false): Promise<VideoStream | null> {
     const resolved = this.direct;
     if (!resolved) return null;
     const { videoId, client, info } = resolved;
@@ -1454,7 +1454,10 @@ export class YouTubeEngine {
     const pot = usesWebPo(client) ? await botguard.mint(videoId) : undefined;
     const manifest = await info.toDash({
       // YouTube.js drops the formats this returns true for.
-      format_filter: (format) => !format.has_video || format.has_audio || (wanted !== null && format.height !== wanted),
+      format_filter: (format) => {
+        if (withAudio && format.has_audio && !format.has_video) return false;
+        return !format.has_video || format.has_audio || (wanted !== null && format.height !== wanted);
+      },
       url_transformer: (url) => {
         if (pot) url.searchParams.set('pot', pot);
         return url;

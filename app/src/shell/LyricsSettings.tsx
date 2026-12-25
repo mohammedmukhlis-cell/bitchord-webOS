@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { config } from '@/config';
 import { LiquidSwitch } from '@/components/LiquidSwitch';
 import { getBridge } from '@/extension/bridge';
-import { LYRIC_EXTENSION_ORIGINS as EXTENSION_ORIGINS } from '@/lyrics/http';
+import { LYRIC_EXTENSION_ORIGINS as EXTENSION_ORIGINS, recheckGrants } from '@/lyrics/http';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { sourceById } from '@/lyrics/sources';
 import { useUi } from '@/state/ui';
@@ -189,7 +189,7 @@ export function LyricsSettings({ onClose }: { onClose: () => void }) {
                   </p>
                   <button
                     className="flex-none rounded-pill bg-key px-3.5 py-1.5 type-callout-emphasized text-white"
-                    onClick={() => void getBridge()?.call('lyrics.requestPermissions', { origins: missing })}
+                    onClick={() => void getBridge()?.call('lyrics.requestPermissions', { origins: missing }).then(() => recheckGrants())}
                   >
                     Allow
                   </button>

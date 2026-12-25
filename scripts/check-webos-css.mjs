@@ -1,0 +1,31 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const assetsDir = new URL('../app/dist-webos/assets/', import.meta.url);
+const forbidden = [
+  [':has(', 'leftover :has()'],
+  [':is(', 'leftover :is()'],
+  [':where(', 'leftover :where()'],
+  ['color-mix(', 'leftover color-mix()'],
+  ['100dvh', 'leftover 100dvh'],
+  ['aspect-ratio:', 'leftover aspect-ratio'],
+];
+
+let failed = false;
+for (const name of readdirSync(assetsDir)) {
+  if (!name.endsWith('.css') && !name.endsWith('.js')) continue;
+  const text = readFileSync(new URL(name, assetsDir), 'utf8');
+  for (const [token, label] of forbidden) {
+    if (text.includes(token)) {
+      console.error(`${name}: ${label}`);
+      failed = true;
+    }
+  }
+  if (name.endsWith('.css') && /(?<!-webkit-)mask-image\s*:/.test(text)) {
+    console.error(`${name}: unprefixed mask-image`);
+    failed = true;
+  }
+}
+
+if (failed) process.exit(1);
+console.log('webOS build assets passed Chromium 87 CSS checks');

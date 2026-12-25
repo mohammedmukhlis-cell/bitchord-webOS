@@ -92,12 +92,19 @@ async function viaExtension(url: string, headers: Record<string, string> | undef
   }
 }
 
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 export async function lyricsGet(url: string, { route = 'direct', headers, patient }: GetOptions = {}): Promise<string | null> {
   if (route === 'extension') return viaExtension(url, headers);
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json, text/plain, */*', ...headers },
-      signal: AbortSignal.timeout(patient ? EXTENSION_TIMEOUT_MS : DIRECT_TIMEOUT_MS),
+      signal: timeoutSignal(patient ? EXTENSION_TIMEOUT_MS : DIRECT_TIMEOUT_MS),
       referrerPolicy: 'no-referrer',
     });
     return response.ok ? await response.text() : null;

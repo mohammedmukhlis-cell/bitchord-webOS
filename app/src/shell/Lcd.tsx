@@ -12,6 +12,7 @@ import type { Track } from '@/data/music/types';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { useHasVideo } from '@/state/video';
+import { config } from '@/config';
 import { albumPageFor, artistPageFor } from './nowPlayingLinks';
 import { MixingLabel } from './MixingLabel';
 import { MixWindowHighlight } from './NerdStats';
@@ -146,10 +147,12 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
             onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
           />
         )}
-        <VideoSurface
-          mode="mini"
-          className={`absolute inset-0 transition-opacity duration-300 ${video ? 'opacity-100' : 'opacity-0'}`}
-        />
+        {!config.webOS && (
+          <VideoSurface
+            mode="mini"
+            className={`absolute inset-0 transition-opacity duration-300 ${video ? 'opacity-100' : 'opacity-0'}`}
+          />
+        )}
         {/* Hovering anywhere on the player pill dims the artwork and shows the expand glyph. */}
         <span
           className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.5)] text-white opacity-0 transition-opacity duration-200 group-hover/pill:opacity-100 group-focus-visible/art:opacity-100"
