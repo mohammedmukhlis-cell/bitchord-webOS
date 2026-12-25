@@ -35,6 +35,7 @@ export function isCompanionProxyUrl(url: string): boolean {
 export function proxyUrl(upstream: string): string {
   const base = getWebOSProxyUrl();
   if (!base || !/^https?:\/\//i.test(upstream)) return upstream;
+  if (isCompanionProxyUrl(upstream)) return upstream;
   try {
     const url = new URL(`${base.replace(/\/+$/, '')}/proxy`);
     url.searchParams.set('url', upstream);

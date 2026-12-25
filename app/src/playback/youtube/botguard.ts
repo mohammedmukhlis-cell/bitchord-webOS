@@ -14,6 +14,23 @@ import type { BotGuardClient } from 'bgutils-js/botguard';
 import type { IBotguardClientSideBgChallenge, WebPoSignalOutput } from 'bgutils-js/shared-types';
 import type { WebPoMinter } from 'bgutils-js/webpo';
 import { getBridge } from '@/extension/bridge';
+import { config } from '@/config';
+
+async function botguardFetch(url: string, init: RequestInit): Promise<Response> {
+  if (!config.webOS) return fetch(url, init);
+  const bridge = getBridge();
+  if (!bridge) return fetch(url, init);
+  const result = await bridge.call('yt.fetch', {
+    url,
+    method: 'POST',
+    headers: init.headers as Record<string, string>,
+    body: typeof init.body === 'string' ? init.body : '',
+  });
+  return new Response(result.bodyEncoding === 'base64' ? Uint8Array.from(atob(result.body), (c) => c.charCodeAt(0)) : result.body, {
+    status: result.status,
+    headers: result.headers,
+  });
+}
 import { timed, trackLog } from '../trackLog';
 
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo';
@@ -54,11 +71,12 @@ class BotguardService {
       'x-user-agent': 'grpc-web-javascript/0.1',
     };
 
-    const challengeResponse = await fetch(buildURL('Create', true), {
+    const challengeResponse = await botguardFetch(buildURL('Create', true), {
       method: 'POST',
       headers,
       body: JSON.stringify([REQUEST_KEY]),
     });
+    if (!challengeResponse.ok) throw new Error(`BotGuard Create failed: ${challengeResponse.status}`);
     const challenge = parseChallengeData(await challengeResponse.json());
     if (!challenge) throw new Error('BotGuard returned no challenge');
     this.challenge = challenge;
