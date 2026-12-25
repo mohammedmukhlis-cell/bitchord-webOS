@@ -180,7 +180,7 @@ export default function SettingsPage() {
               {listenTogetherMatch && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
-              {connectMatch && <ConnectLinkRow />}
+              {connectMatch && !config.webOS && <ConnectLinkRow />}
             </Card>
           </>
         )}

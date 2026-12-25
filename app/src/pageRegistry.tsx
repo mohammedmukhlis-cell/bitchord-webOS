@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { matchPath } from 'react-router';
 import { prefetchPageData } from '@/data/music/queries';
+import { config } from '@/config';
 import {
   AlbumSkeleton,
   ArtistSkeleton,
@@ -23,7 +24,7 @@ interface PageRoute {
  * Every page, lazy-loaded behind its own skeleton (prompt §3). `load` is kept
  * so links can warm a route's chunk on hover or focus, before the click.
  */
-export const pages: PageRoute[] = [
+const allPages: PageRoute[] = [
   { path: '/home', load: () => import('@/pages/HomePage'), skeleton: <HomeSkeleton /> },
   { path: '/new', load: () => import('@/pages/NewPage'), skeleton: <NewSkeleton /> },
   { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
@@ -50,6 +51,17 @@ export const pages: PageRoute[] = [
   { path: '/extension', load: () => import('@/pages/ExtensionPage'), skeleton: <PlainSkeleton /> },
   { path: '/debug', load: () => import('@/pages/DebugPage'), skeleton: <PlainSkeleton /> },
 ];
+
+const WEBOS_HIDDEN_PATHS = new Set([
+  '/downloads',
+  '/settings/downloads',
+  '/settings/connect',
+  '/spotify',
+  '/spotify/playlist/:id',
+  '/settings/discord',
+]);
+
+export const pages: PageRoute[] = allPages.filter((page) => !config.webOS || !WEBOS_HIDDEN_PATHS.has(page.path));
 
 export const notFound: PageRoute = { path: '*', load: () => import('@/pages/NotFoundPage'), skeleton: <PlainSkeleton /> };
 
