@@ -233,6 +233,9 @@ function Progress({ scrubber }: { scrubber: ReturnType<typeof useScrubber> }) {
       className="group/scrub absolute inset-x-0 bottom-0 h-3.5 cursor-pointer touch-none"
       data-scrubber
       data-dragging={dragging || undefined}
+      tabIndex={0}
+      role="slider"
+      aria-label="Seek"
       {...handlers}
     >
       <span ref={elapsed} className={`${time} left-0`} />

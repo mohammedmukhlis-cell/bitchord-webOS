@@ -19,10 +19,11 @@ html.webos input,
 html.webos [tabindex='0'] {
   scroll-margin: 40px;
 }
-html.webos button:focus-visible,
-html.webos a:focus-visible,
-html.webos input:focus-visible,
-html.webos [tabindex='0']:focus-visible {
+html.webos button:focus,
+html.webos a:focus,
+html.webos input:focus,
+html.webos [tabindex='0']:focus,
+html.webos [data-scrubber]:focus {
   outline: 4px solid var(--keyColor);
   outline-offset: 3px;
 }

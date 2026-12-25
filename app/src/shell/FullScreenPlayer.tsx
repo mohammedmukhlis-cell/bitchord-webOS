@@ -118,7 +118,14 @@ function Scrubber({ paused = false }: { paused?: boolean }) {
   return (
     <div className="group/scrub" data-dragging={dragging || undefined}>
       {/* A taller hit area than the line it carries. */}
-      <div className="group/hit flex h-4 cursor-pointer touch-none items-center" {...handlers}>
+      <div
+        className="group/hit flex h-4 cursor-pointer touch-none items-center"
+        data-scrubber
+        tabIndex={0}
+        role="slider"
+        aria-label="Seek"
+        {...handlers}
+      >
         <div
           className="relative h-1 flex-1 overflow-hidden rounded-pill bg-quaternary transition-[height] duration-120 ease-in group-hover/hit:h-2 group-data-dragging/scrub:h-2"
           aria-hidden="true"
