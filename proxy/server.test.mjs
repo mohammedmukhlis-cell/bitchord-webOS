@@ -10,6 +10,7 @@ import {
   createProxyServer,
   extractCookieHeader,
   extractSigningSecret,
+  isGoogleAuthHost,
   isPrivateAddress,
 } from './server.mjs';
 
@@ -36,8 +37,26 @@ test('blocks loopback, private, and link-local addresses', () => {
   assert.equal(isPrivateAddress('172.16.2.3'), true);
   assert.equal(isPrivateAddress('169.254.1.2'), true);
   assert.equal(isPrivateAddress('::1'), true);
+  assert.equal(isPrivateAddress('[::1]'), true);
   assert.equal(isPrivateAddress('fd00::1'), true);
+  assert.equal(isPrivateAddress('::ffff:127.0.0.1'), true);
+  assert.equal(isPrivateAddress('::ffff:7f00:1'), true);
+  assert.equal(isPrivateAddress('[::ffff:7f00:1]'), true);
+  assert.equal(isPrivateAddress('::ffff:169.254.1.2'), true);
+  assert.equal(isPrivateAddress('::ffff:0.0.0.1'), true);
+  assert.equal(isPrivateAddress('224.0.0.1'), true);
   assert.equal(isPrivateAddress('8.8.8.8'), false);
+  assert.equal(isPrivateAddress('2001:4860:4860::8888'), false);
+});
+
+test('auth cookies are limited to Google and YouTube hosts', () => {
+  assert.equal(isGoogleAuthHost('music.youtube.com'), true);
+  assert.equal(isGoogleAuthHost('www.youtube.com'), true);
+  assert.equal(isGoogleAuthHost('youtubei.googleapis.com'), true);
+  assert.equal(isGoogleAuthHost('lrclib.net'), false);
+  assert.equal(isGoogleAuthHost('genius.com'), false);
+  assert.equal(isGoogleAuthHost('music.apple.com'), false);
+  assert.equal(isGoogleAuthHost('127.0.0.1', ['127.0.0.1']), true);
 });
 
 test('streams GET Range and forwards POST with auth', async () => {
@@ -102,6 +121,7 @@ test('streams GET Range and forwards POST with auth', async () => {
     const ping = await posted.json();
     assert.equal(ping.ok, true);
     assert.equal(ping.result.browser, 'chromium');
+    assert.equal(ping.result.capabilities.includes('yt.stats'), true);
   } finally {
     await close(proxy);
     await close(upstream);
@@ -161,6 +181,10 @@ test('returns signed-out YouTube auth state and proxies lyrics requests', async 
     const permissions = await callBridge('lyrics.permissions', { origins: [`http://127.0.0.1:${upstreamPort}`] });
     assert.equal(permissions.ok, true);
     assert.deepEqual(permissions.result.granted, [`http://127.0.0.1:${upstreamPort}`]);
+
+    const requested = await callBridge('lyrics.requestPermissions', { origins: [`http://127.0.0.1:${upstreamPort}`] });
+    assert.equal(requested.ok, true);
+    assert.deepEqual(requested.result, {});
   } finally {
     await close(proxy);
     await close(upstream);
@@ -204,6 +228,40 @@ test('yt.fetch forces identity encoding and returns its UTF-8 response', async (
     assert.equal(bridgeResponse.ok, true);
     assert.equal(observedEncoding, 'identity');
     assert.deepEqual(JSON.parse(bridgeResponse.result.body), { response: 'plain UTF-8 text' });
+
+    const invalid = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: 'bad-url',
+        method: 'yt.fetch',
+        params: { url: 'not a url' },
+      }),
+    });
+    assert.equal(invalid.status, 200);
+    const invalidBody = await invalid.json();
+    assert.equal(invalidBody.ok, false);
+    assert.equal(invalidBody.error.code, 'invalid_request');
+    assert.equal(invalidBody.id, 'bad-url');
+
+    const blocked = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: 'blocked-host',
+        method: 'yt.fetch',
+        params: { url: 'https://example.com/' },
+      }),
+    });
+    const blockedBody = await blocked.json();
+    assert.equal(blockedBody.ok, false);
+    assert.equal(blockedBody.error.code, 'forbidden');
   } finally {
     await close(proxy);
     await close(upstream);
@@ -388,5 +446,201 @@ test('manages companion YouTube auth state, channel selection, header injection,
     await close(proxy);
     await close(ytMock);
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('authenticated yt.fetch does not send Google cookies to non-Google hosts', async () => {
+  const seen = [];
+  const lyricsHost = http.createServer((req, res) => {
+    seen.push({
+      cookie: req.headers.cookie || null,
+      authorization: req.headers.authorization || null,
+      authUser: req.headers['x-goog-authuser'] || null,
+    });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ lyrics: 'ok' }));
+  });
+  const lyricsPort = await listen(lyricsHost);
+
+  const ytMock = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    if (req.url?.includes('account/account_menu')) {
+      res.end(JSON.stringify({
+        actions: [{
+          openPopupAction: {
+            popup: {
+              multiPageMenuRenderer: {
+                header: {
+                  activeAccountHeaderRenderer: {
+                    accountName: { runs: [{ text: 'Mukhlis Main' }] },
+                    email: { runs: [{ text: 'mukhlis@example.com' }] },
+                  },
+                },
+              },
+            },
+          },
+        }],
+      }));
+    } else {
+      res.end(JSON.stringify({ items: [] }));
+    }
+  });
+  const ytPort = await listen(ytMock);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bitchord-auth-leak-'));
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '127.0.0.1,localhost',
+    PROXY_ALLOW_PRIVATE: '1',
+    PROXY_YT_ORIGIN: `http://127.0.0.1:${ytPort}`,
+    PROXY_AUTH_FILE: path.join(tmpDir, 'auth.json'),
+  });
+  const proxyPort = await listen(proxy);
+
+  try {
+    const saved = await fetch(`http://127.0.0.1:${proxyPort}/auth?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cookie: 'SID=topsecret; SAPISID=my_secret_sapisid' }),
+    });
+    assert.equal(saved.status, 200);
+
+    const leaked = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: 'lyrics-auth',
+        method: 'yt.fetch',
+        params: {
+          url: `http://localhost:${lyricsPort}/lyrics`,
+          method: 'GET',
+          auth: true,
+        },
+      }),
+    });
+    const body = await leaked.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.error.code, 'forbidden');
+    assert.equal(seen.length, 0);
+  } finally {
+    await close(proxy);
+    await close(ytMock);
+    await close(lyricsHost);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('drops upstream set-cookie and destroys streams when the client aborts', async () => {
+  let upstreamClosed = false;
+  const upstream = http.createServer((req, res) => {
+    res.writeHead(200, {
+      'content-type': 'audio/mpeg',
+      'set-cookie': 'session=should-not-leak',
+    });
+    if (req.url === '/cookie') {
+      res.end('ok');
+      return;
+    }
+    res.write('partial');
+    const timer = setInterval(() => res.write('more'), 50);
+    req.on('close', () => {
+      upstreamClosed = true;
+      clearInterval(timer);
+    });
+    res.on('close', () => {
+      upstreamClosed = true;
+      clearInterval(timer);
+    });
+  });
+  const upstreamPort = await listen(upstream);
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '127.0.0.1',
+    PROXY_ALLOW_PRIVATE: '1',
+  });
+  const proxyPort = await listen(proxy);
+
+  try {
+    const cookieProbe = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/cookie`)}&token=test-token`);
+    assert.equal(cookieProbe.headers.get('set-cookie'), null);
+    await cookieProbe.arrayBuffer();
+
+    const controller = new AbortController();
+    const streamed = fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/track`)}&token=test-token`, {
+      signal: controller.signal,
+    });
+    await streamed.then((response) => response.body.getReader().read());
+    controller.abort();
+    await streamed.catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(upstreamClosed, true);
+  } finally {
+    await close(proxy);
+    await close(upstream);
+  }
+});
+
+test('caps buffered bridge responses and times out stalled upstreams', async () => {
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/hang') return;
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('x'.repeat(2048));
+  });
+  const upstreamPort = await listen(upstream);
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '127.0.0.1',
+    PROXY_ALLOW_PRIVATE: '1',
+    PROXY_MAX_RESPONSE_BYTES: '1024',
+    PROXY_REQUEST_TIMEOUT_MS: '200',
+  });
+  const proxyPort = await listen(proxy);
+  const callBridge = async (url) => {
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/bridge?token=test-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: url,
+        method: 'yt.fetch',
+        params: { url, method: 'GET' },
+      }),
+    });
+    return response.json();
+  };
+
+  try {
+    const tooLarge = await callBridge(`http://127.0.0.1:${upstreamPort}/big`);
+    assert.equal(tooLarge.ok, false);
+    assert.equal(tooLarge.error.code, 'network');
+    assert.match(tooLarge.error.message, /response_too_large/);
+
+    const hung = await callBridge(`http://127.0.0.1:${upstreamPort}/hang`);
+    assert.equal(hung.ok, false);
+    assert.equal(hung.error.code, 'network');
+    assert.match(hung.error.message, /upstream_timeout|socket hang up|aborted/i);
+  } finally {
+    await close(proxy);
+    await close(upstream);
+  }
+});
+
+test('blocks bracketed IPv6 loopback proxy targets', async () => {
+  const proxy = createProxyServer({
+    PROXY_BEARER_TOKEN: 'test-token',
+    PROXY_ALLOWED_HOSTS: '*',
+  });
+  const proxyPort = await listen(proxy);
+  try {
+    const response = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent('http://[::1]/')}&token=test-token`);
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.equal(body.error, 'private_address_blocked');
+  } finally {
+    await close(proxy);
   }
 });

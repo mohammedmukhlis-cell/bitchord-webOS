@@ -45,3 +45,6 @@ jobs:
         run: pnpm build
         env:
           VITE_PARTY_SERVER_URL: https://party.example.com
+
+      - name: Build webOS
+        run: pnpm build:webos
