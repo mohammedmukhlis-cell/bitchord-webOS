@@ -41,7 +41,20 @@ export function toast(message: string, action?: Toast['action'], ms = SHOW_MS): 
 /** Copies [text] and says so; the failure is said too (a clipboard the page may not use). */
 export async function copyText(text: string, done: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.left = '-9999px';
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('copy_failed');
+    }
     toast(done);
     return true;
   } catch {

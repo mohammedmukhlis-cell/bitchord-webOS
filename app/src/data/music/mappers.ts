@@ -466,7 +466,14 @@ function headerInfo(header: YTNodes.MusicResponsiveHeader | null | undefined): H
 }
 
 export function mapAlbum(id: string, album: Pick<YTMusic.Album, 'header' | 'contents' | 'sections' | 'url'>): AlbumPage {
-  const listId = album.url ? new URL(album.url).searchParams.get('list') : null;
+  let listId: string | null = null;
+  if (album.url) {
+    try {
+      listId = new URL(album.url, 'https://music.youtube.com').searchParams.get('list');
+    } catch {
+      listId = null;
+    }
+  }
   return {
     id,
     ...headerInfo(album.header as YTNodes.MusicResponsiveHeader | undefined),

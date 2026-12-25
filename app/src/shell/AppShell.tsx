@@ -134,7 +134,18 @@ export function AppShell() {
       />
     );
   } else if (extension.state === 'missing' && !bannerDismissed) {
-    banner = (
+    banner = config.webOS ? (
+      <Banner
+        title="Connect BitChord to your TV companion."
+        detail="Set the proxy URL and bearer token in Settings so this TV can reach YouTube Music, lyrics, and sign-in."
+        action={
+          <PrefetchLink className={bannerButtonClass} to="/settings">
+            Open Settings
+          </PrefetchLink>
+        }
+        onDismiss={dismissBanner}
+      />
+    ) : (
       <Banner
         title="Play YouTube Music with the BitChord extension."
         detail="Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it."

@@ -63,12 +63,16 @@ function ConnectLinkRow() {
 const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
 const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
 const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
-const COLOPHON_LINKS = [
-  { label: 'GitHub', href: 'https://github.com/TeamBitChord/BitChord-PC' },
-  { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
-  { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
-  { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-] as const;
+const COLOPHON_LINKS = config.webOS
+  ? ([
+      { label: 'GitHub', href: 'https://github.com/mohammedmukhlis-cell/bitchord-webOS' },
+    ] as const)
+  : ([
+      { label: 'GitHub', href: 'https://github.com/TeamBitChord/BitChord-PC' },
+      { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
+      { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
+      { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+    ] as const);
 
 /** Main settings page, mirroring the Android SettingsSheet layout. */
 export default function SettingsPage() {
@@ -171,12 +175,12 @@ export default function SettingsPage() {
             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
             <Card>
               {accountMatch && (
-                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
+                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value={config.webOS ? 'YouTube Music sign-in' : 'YouTube Music, Spotify, Discord and more'} />
               )}
               {listenTogetherMatch && (
                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
               )}
-              {connectMatch && <ConnectLinkRow />}
+              {connectMatch && !config.webOS && <ConnectLinkRow />}
             </Card>
           </>
         )}
@@ -185,7 +189,7 @@ export default function SettingsPage() {
         {generalMatch && (
           <Card>
             {addonsMatch && <AddonsLinkRow />}
-            {match('Downloads') && (
+            {match('Downloads') && !config.webOS && (
               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
             )}
             {playbackMatch && (
@@ -217,10 +221,10 @@ export default function SettingsPage() {
                   className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                   title="What’s new in this version"
                 >
-                  BitChord Desktop v{appVersion}
+                  {config.webOS ? 'BitChord webOS' : 'BitChord Desktop'} v{appVersion}
                 </button>
               ) : (
-                <span>BitChord Desktop</span>
+                <span>{config.webOS ? 'BitChord webOS' : 'BitChord Desktop'}</span>
               )}
               {COLOPHON_LINKS.map((link) => (
                 <a
@@ -240,7 +244,7 @@ export default function SettingsPage() {
                 </a>
               ))}
             </p>
-            <p>~YouTube Music &amp; Listen Together Backend</p>
+            <p>{config.webOS ? 'YouTube Music for LG webOS' : '~YouTube Music & Listen Together Backend'}</p>
           </footer>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
+import { sha256Hex } from '@/lib/sha256';
 import { ServerClock } from './clock';
 import { cleanCode, CODE_LENGTH, sanitizeServerUrl } from './invite';
 import {
@@ -145,8 +146,7 @@ function deviceId(): string {
 }
 
 async function sha256(value: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sha256Hex(value);
 }
 
 /**

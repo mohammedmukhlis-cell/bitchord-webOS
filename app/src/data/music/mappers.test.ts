@@ -117,6 +117,12 @@ describe('explore', () => {
 describe('album', () => {
   const album = mapAlbum('MPREb_test', new YTMusic.Album(response('browse-album')));
 
+  it('ignores a malformed album URL instead of throwing', () => {
+    const source = new YTMusic.Album(response('browse-album'));
+    const mapped = mapAlbum('MPREb_bad', { ...source, url: '://not a url' });
+    expect(mapped.playlistId).toBeNull();
+  });
+
   it('reads the header', () => {
     expect(album.title).not.toBe('');
     expect(album.subtitle).toMatch(/•/);

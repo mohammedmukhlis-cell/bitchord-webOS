@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'react-router';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { BackButton, overlayGlassButtonClass } from '@/components/BackButton';
@@ -456,6 +456,9 @@ export default function ArtistPage() {
   const [ytHeroError, setYtHeroError] = useState<string | null>(null);
   const [appleHeroSize, setAppleHeroSize] = useState<{ url: string; width: number; height: number } | null>(null);
   const allowMotion = motionEnabled && !reducedMotion && !metered();
+  useEffect(() => {
+    setMotionAspect(null);
+  }, [id, apple?.motion?.url]);
 
   const upgradedYtHero = upgradeSquareYoutubeHero(artist.data?.heroImage);
   const ytHeroSrc =

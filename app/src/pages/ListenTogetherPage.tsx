@@ -20,6 +20,7 @@ import {
   useParty,
 } from '@/party/listenTogether';
 import { usePlayer } from '@/state/player';
+import { copyText } from '@/state/toast';
 import { Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -224,7 +225,7 @@ function InParty() {
         <p className={settingsUi.footer}>{status}</p>
         <button
           className="inline-flex items-center gap-1.5 rounded-pill bg-quaternary px-3.5 py-1.5 type-callout-emphasized"
-          onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+          onClick={() => void copyText(link, 'Invite link copied').then((ok) => ok && setCopied(true))}
           title={link}
         >
           {copied ? <Check size={15} /> : <Copy size={15} />}
