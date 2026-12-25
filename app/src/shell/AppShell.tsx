@@ -28,7 +28,7 @@ import { Toaster } from '@/components/Toaster';
 import { FullScreenPlayer } from './fullScreenLoader';
 import { useRouteMemoryAndScroll } from './navigationMemory';
 import { initWebOSRemote } from '@/utils/webosNav';
-import { usePlayer } from '@/state/player';
+import { getPlayhead, usePlayer } from '@/state/player';
 
 const mobile = isMobileBrowser();
 
@@ -55,7 +55,19 @@ export function AppShell() {
       }
       navigate(-1);
     },
+    onPlay: () => {
+      const state = usePlayer.getState();
+      if (state.status !== 'playing' && state.status !== 'buffering') state.togglePlay();
+    },
+    onPause: () => {
+      const state = usePlayer.getState();
+      if (state.status === 'playing' || state.status === 'buffering') state.togglePlay();
+    },
     onPlayPause: () => usePlayer.getState().togglePlay(),
+    onSeekBy: (delta) => {
+      const head = getPlayhead();
+      if (head) usePlayer.getState().seek(Math.max(0, head.sec + delta));
+    },
     onNext: () => usePlayer.getState().next(),
     onPrev: () => usePlayer.getState().previous(),
     onStop: () => {
