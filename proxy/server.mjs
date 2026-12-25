@@ -22,6 +22,9 @@ const DEFAULT_ALLOWED_HOSTS = [
   'genius.com',
   'apple.com',
   'boidu.dev',
+  'lrc.red',
+  'binimum.org',
+  'prjktla.my.id',
 ];
 
 const SIGNING_COOKIES = ['SAPISID', '__Secure-3PAPISID', '__Secure-1PAPISID'];
@@ -90,6 +93,16 @@ export function isPrivateAddress(address) {
   if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true;
   if (lower.startsWith('ff')) return true;
   if (lower.startsWith('2001:db8:') || lower === '2001:db8::') return true;
+  if (lower === '2001::' || lower.startsWith('2001:0:') || lower.startsWith('2001:0000:')) return true;
+  if (lower.startsWith('2002:')) return true;
+  if (lower.startsWith('64:ff9b:')) return true;
+  if (lower.startsWith('100:')) return true;
+  if (lower.startsWith('::ffff:0:') || lower.startsWith('::')) {
+    const tail = lower.replace(/^::(?:ffff:0:)?/, '');
+    if (net.isIP(tail) === 4 && isPrivateIPv4(tail)) return true;
+    const mappedTail = ipv4FromMapped(`::ffff:${tail}`);
+    if (mappedTail && isPrivateIPv4(mappedTail)) return true;
+  }
   return false;
 }
 
@@ -271,6 +284,7 @@ function forwardHeaders(req) {
   ]) {
     if (req.headers[name]) headers[name] = req.headers[name];
   }
+  if (headers.origin === 'null') delete headers.origin;
   return headers;
 }
 
@@ -316,8 +330,10 @@ function forwardRequest(req, res, target, resolved, timeoutMs) {
       if (!res.headersSent) json(res, 502, { error: 'upstream_error', message: error.message });
       else res.destroy();
     });
-    if (method === 'POST') req.pipe(upstream);
-    else upstream.end();
+    if (method === 'POST') {
+      if (index === 0) req.pipe(upstream);
+      else upstream.end();
+    } else upstream.end();
   };
   req.on('aborted', destroyUpstream);
   res.on('close', destroyUpstream);
@@ -793,6 +809,7 @@ function renderAuthPage() {
       </ol>
       <form id="cookie-form">
         <input id="token-input" type="password" placeholder="Companion bearer token" autocomplete="off" />
+        <button type="button" id="status-btn">Check status</button>
         <textarea id="cookie-input" placeholder="Paste Cookie header or Copy as cURL here (must contain SAPISID)..."></textarea>
         <div class="row">
           <button type="submit" class="primary">Save Sign-In</button>
@@ -832,6 +849,12 @@ function renderAuthPage() {
     async function refreshStatus() {
       try {
         const res = await fetch('/auth/status', { cache: 'no-store', headers: authHeaders() });
+        if (res.status === 401) {
+          statusEl.textContent = 'Enter the bearer token';
+          detailEl.textContent = 'Type the companion bearer token, then press Check status.';
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         showStatus(data.auth || { browserSignedIn: false, connected: false, signedIn: false });
       } catch (e) {
@@ -875,6 +898,7 @@ function renderAuthPage() {
       }
     });
 
+    document.getElementById('status-btn')?.addEventListener('click', () => { void refreshStatus(); });
     refreshStatus();
   </script>
 </body>
@@ -919,6 +943,7 @@ export function createProxyServer(env = process.env, hooks = {}) {
   const authManager = createAuthManager(env, exchange);
 
   return http.createServer(async (req, res) => {
+   try {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'access-control-allow-origin': '*',
@@ -933,7 +958,13 @@ export function createProxyServer(env = process.env, hooks = {}) {
       return;
     }
 
-    const requestUrl = new URL(req.url || '/', 'http://localhost');
+    let requestUrl;
+    try {
+      requestUrl = new URL(req.url || '/', 'http://localhost');
+    } catch {
+      json(res, 400, { error: 'invalid_url' });
+      return;
+    }
     const publicAuthPage = requestUrl.pathname === '/auth' && req.method === 'GET';
     if (!publicAuthPage && !auth(req, requestUrl, bearerToken)) {
       json(res, 401, { error: 'unauthorized' });
@@ -1094,12 +1125,18 @@ export function createProxyServer(env = process.env, hooks = {}) {
           return;
         }
         const headers = {};
+        const appleApi = target.hostname === 'amp-api.music.apple.com';
         for (const [name, value] of Object.entries(params.headers || {})) {
-          if (!['authorization', 'cookie', 'host', 'accept-encoding'].includes(name.toLowerCase())) {
-            headers[name] = value;
-          }
+          const lower = name.toLowerCase();
+          if (['cookie', 'host', 'connection', 'transfer-encoding', 'content-length', 'upgrade', 'accept-encoding'].includes(lower)) continue;
+          if (lower === 'authorization' && !(appleApi && /^Bearer\s+\S+/i.test(String(value)))) continue;
+          headers[name] = value;
         }
         headers['accept-encoding'] = 'identity';
+        if (appleApi) {
+          headers.origin = 'https://music.apple.com';
+          headers.referer = 'https://music.apple.com/';
+        }
         try {
           const response = await upstreamExchange(target, 'GET', headers, undefined, resolvedLyrics, limits);
           const contentType = response.headers['content-type'] || '';
@@ -1137,7 +1174,7 @@ export function createProxyServer(env = process.env, hooks = {}) {
         }
         const proxyHeaders = {};
         for (const [name, value] of Object.entries(params.headers || {})) {
-          if (!['authorization', 'cookie', 'x-goog-authuser', 'x-goog-pageid', 'x-origin', 'accept-encoding', 'origin', 'referer'].includes(name.toLowerCase())) {
+          if (!['authorization', 'cookie', 'host', 'connection', 'transfer-encoding', 'content-length', 'upgrade', 'x-goog-authuser', 'x-goog-pageid', 'x-origin', 'accept-encoding', 'origin', 'referer'].includes(name.toLowerCase())) {
             proxyHeaders[name] = value;
           }
         }
@@ -1155,6 +1192,10 @@ export function createProxyServer(env = process.env, hooks = {}) {
           proxyHeaders['x-goog-authuser'] = activeAuth.authUser;
           proxyHeaders['x-origin'] = target.origin;
           if (activeAuth.pageId) proxyHeaders['x-goog-pageid'] = activeAuth.pageId;
+        }
+        if (params.body != null && typeof params.body !== 'string') {
+          json(res, 200, bridgeFailure(request.id, 'invalid_request', 'Request body must be a string'));
+          return;
         }
         const body = params.bodyEncoding === 'base64'
           ? Buffer.from(params.body || '', 'base64')
@@ -1213,6 +1254,10 @@ export function createProxyServer(env = process.env, hooks = {}) {
       }
       forwardRequest(req, res, target, resolved, timeoutMs);
     }).catch(() => json(res, 500, { error: 'validation_failed' }));
+   } catch (error) {
+    if (!res.headersSent) json(res, 500, { error: 'internal_error' });
+    else res.destroy();
+   }
   });
 }
 

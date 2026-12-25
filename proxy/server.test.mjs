@@ -59,6 +59,10 @@ test('blocks loopback, private, and link-local addresses', () => {
   assert.equal(isPrivateAddress('224.0.0.1'), true);
   assert.equal(isPrivateAddress('8.8.8.8'), false);
   assert.equal(isPrivateAddress('2001:4860:4860::8888'), false);
+  assert.equal(isPrivateAddress('::127.0.0.1'), true);
+  assert.equal(isPrivateAddress('64:ff9b::127.0.0.1'), true);
+  assert.equal(isPrivateAddress('2002:7f00:1::'), true);
+  assert.equal(isPrivateAddress('2001:0:4136:e378:8000:63bf:3fff:fdd2'), true);
 });
 
 test('auth cookies are limited to Google and YouTube hosts', () => {
@@ -654,6 +658,37 @@ test('blocks bracketed IPv6 loopback proxy targets', async () => {
     assert.equal(response.status, 403);
     const body = await response.json();
     assert.equal(body.error, 'private_address_blocked');
+  } finally {
+    await close(proxy);
+  }
+});
+
+test('malformed request targets and non-string bodies do not crash the proxy', async () => {
+  const proxy = createProxyServer({ PROXY_BEARER_TOKEN: 'test-token' });
+  const proxyPort = await listen(proxy);
+  try {
+    const bad = await fetch(`http://127.0.0.1:${proxyPort}/bridge`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'bitchord-bridge',
+        protocol: 1,
+        direction: 'to-extension',
+        id: 'bad-body',
+        method: 'yt.fetch',
+        params: { url: 'https://music.youtube.com/', method: 'POST', body: 12 },
+      }),
+    });
+    assert.equal(bad.status, 200);
+    const payload = await bad.json();
+    assert.equal(payload.ok, false);
+
+    const ping = await authedFetch(`http://127.0.0.1:${proxyPort}/bridge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'bitchord-bridge', protocol: 1, direction: 'to-extension', id: 'alive', method: 'ping', params: {} }),
+    });
+    assert.equal(ping.status, 200);
   } finally {
     await close(proxy);
   }

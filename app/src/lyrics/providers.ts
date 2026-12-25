@@ -135,7 +135,16 @@ export async function biniIdentify(q: LyricsQuery): Promise<BiniHit | null> {
 export async function bini(q: LyricsQuery, get: SharedGet, hit: BiniHit | null): Promise<(Parsed & { isrc: string | null }) | null> {
   const found = hit ?? (await biniIdentify(q));
   if (!found?.lyricsUrl) return null;
-  const parsed = fromTtml(await get(found.lyricsUrl));
+  let lyricsUrl: URL;
+  try {
+    lyricsUrl = new URL(found.lyricsUrl);
+  } catch {
+    return null;
+  }
+  if (lyricsUrl.protocol !== 'https:' || !(lyricsUrl.hostname === 'lrc.red' || lyricsUrl.hostname.endsWith('.lrc.red') || lyricsUrl.hostname === 'binimum.org' || lyricsUrl.hostname.endsWith('.binimum.org'))) {
+    return null;
+  }
+  const parsed = fromTtml(await get(lyricsUrl.toString()));
   return parsed ? { ...parsed, isrc: found.isrc || null } : null;
 }
 
@@ -212,16 +221,21 @@ export async function lyricsPlus(q: LyricsQuery): Promise<Parsed | null> {
     let done = false;
     for (const host of hosts) {
       void (async () => {
-        const body = json<LyricsPlusResponse>(
-          await lyricsGet(urlWith(`${host}/v2/lyrics/get`, { title: q.title, artist: q.artist, duration: seconds(q.durationMs), album: q.album, isrc: q.isrc })),
-        );
-        const lines = body ? parseLyricsPlus(body) : [];
-        if (!done && lines.length) {
-          done = true;
-          lastGoodMirror = host;
-          resolve({ lines, ttml: null });
+        try {
+          const body = json<LyricsPlusResponse>(
+            await lyricsGet(urlWith(`${host}/v2/lyrics/get`, { title: q.title, artist: q.artist, duration: seconds(q.durationMs), album: q.album, isrc: q.isrc })),
+          );
+          const lines = body && Array.isArray(body.lyrics) ? parseLyricsPlus(body) : [];
+          if (!done && lines.length) {
+            done = true;
+            lastGoodMirror = host;
+            resolve({ lines, ttml: null });
+          }
+        } catch {
+          // A bad mirror must not hang the rest of the lyrics lookup.
+        } finally {
+          if (--pending === 0 && !done) resolve(null);
         }
-        if (--pending === 0 && !done) resolve(null);
       })();
     }
   });
