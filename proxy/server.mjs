@@ -162,12 +162,22 @@ async function readJson(req, limit = 10 * 1024 * 1024) {
   }
 }
 
+function tokensEqual(provided, expected) {
+  const left = Buffer.from(String(provided));
+  const right = Buffer.from(String(expected));
+  if (left.length !== right.length) {
+    crypto.timingSafeEqual(right, right);
+    return false;
+  }
+  return crypto.timingSafeEqual(left, right);
+}
+
 function auth(req, requestUrl, bearerToken) {
   if (!bearerToken) return true;
   const provided = requestUrl.searchParams.get('token') ||
     req.headers.authorization?.replace(/^Bearer\s+/i, '') ||
     '';
-  return provided === bearerToken;
+  return tokensEqual(provided, bearerToken);
 }
 
 async function validateTarget(target, options) {

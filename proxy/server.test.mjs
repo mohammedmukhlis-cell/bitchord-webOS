@@ -71,6 +71,14 @@ test('streams GET Range and forwards POST with auth', async () => {
     const unauthorized = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/track`)}`);
     assert.equal(unauthorized.status, 401);
 
+    const wrongLength = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/track`)}&token=short`);
+    assert.equal(wrongLength.status, 401);
+
+    const headerAuth = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/track`)}`, {
+      headers: { Authorization: 'Bearer test-token', Range: 'bytes=0-3' },
+    });
+    assert.equal(headerAuth.status, 206);
+
     const range = await fetch(`http://127.0.0.1:${proxyPort}/proxy?url=${encodeURIComponent(`http://127.0.0.1:${upstreamPort}/track`)}&token=test-token`, {
       headers: { Range: 'bytes=0-3' },
     });
