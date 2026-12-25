@@ -115,7 +115,13 @@ function artistMotionOf(videoArtwork: Json | null): { motion: AppleMotion; previ
     const asset = obj(videoArtwork[key]);
     if (!asset) continue;
     const url = str(asset.video) || str(asset.videoUrl) || str(asset.hlsUrl) || str(asset.url);
-    if (!url || !url.startsWith('http')) continue;
+    if (!url) continue;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:') continue;
+    } catch {
+      continue;
+    }
     if (!picks.some((p) => p.url === url)) {
       picks.push({ url, previewFrame: obj(asset.previewFrame) });
     }

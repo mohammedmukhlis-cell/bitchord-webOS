@@ -40,6 +40,14 @@ import {
   worthSwapping,
 } from '@/addons/upgrade';
 import { getInnertube, getSignedInnertube } from './innertube';
+import { shouldProxyEngineRequest } from './webosSabrProxy';
+
+function encodeManifest(manifest: string): string {
+  const bytes = new TextEncoder().encode(manifest);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
 import { premiumRouteActive } from './premium';
 import {
   CLIENT_ATTEMPTS,
@@ -424,7 +432,9 @@ export class YouTubeEngine {
     await player.attach(this.audio);
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
-      if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      if (shouldProxyEngineRequest({ proxyMedia: this.proxyMedia, webOS: config.webOS, sabrActive: Boolean(this.adapter) })) {
+        request.uris = request.uris.map(proxied);
+      }
       authorizeProxyRequest(request);
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
@@ -1358,7 +1368,7 @@ export class YouTubeEngine {
     const mode = direct ? 'direct' : 'SABR';
 
     await timed(`${client} ${mode} load`, videoId, () =>
-      player.load(`data:application/dash+xml;base64,${btoa(manifest)}`, startSec, 'application/dash+xml'),
+      player.load(`data:application/dash+xml;base64,${encodeManifest(manifest)}`, startSec, 'application/dash+xml'),
     );
     this.checkCurrent(generation);
     const selected = this.selectAudio(player);
@@ -1493,6 +1503,8 @@ export class YouTubeEngine {
         minting = true;
         void botguard.mint(videoId).then((token) => {
           webPoToken = token;
+          minting = false;
+        }).catch(() => {
           minting = false;
         });
       }

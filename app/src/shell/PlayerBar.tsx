@@ -34,8 +34,8 @@ const actionBase =
   'grid h-7 w-6 place-items-center rounded-[6px] text-secondary transition-colors hover:text-primary aria-pressed:text-primary';
 const action = `${actionBase} aria-pressed:bg-quinary`;
 // The actions the volume level slides in over: they fade out while it's open.
-const fading = `${action} ${fadeForVolume}`;
-const fadingFavorite = `${actionBase} ${fadeForVolume}`;
+const fading = `${action} ${config.webOS ? '' : fadeForVolume}`;
+const fadingFavorite = `${actionBase} ${config.webOS ? '' : fadeForVolume}`;
 
 /** The floating glass player pill (report ┬º1). */
 export function PlayerBar() {

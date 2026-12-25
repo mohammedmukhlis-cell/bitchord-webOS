@@ -22,6 +22,10 @@ export const LYRIC_EXTENSION_ORIGINS = [
   'https://amp-api.music.apple.com',
   'https://lyrics-api.boidu.dev',
   'https://unison.boidu.dev',
+  'https://lrc.red',
+  'https://lyrics-api.binimum.org',
+  'https://lyricsplus.binimum.org',
+  'https://lyricsplus.prjktla.my.id',
 ];
 
 const DIRECT_TIMEOUT_MS = 6000;

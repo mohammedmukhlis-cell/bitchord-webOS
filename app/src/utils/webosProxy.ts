@@ -18,8 +18,12 @@ export function getWebOSProxyToken(): string {
 }
 
 export function setWebOSProxyConfig(proxyUrl: string, token: string): void {
-  localStorage.setItem(WEBOS_PROXY_KEY, proxyUrl.trim());
-  localStorage.setItem(WEBOS_TOKEN_KEY, token.trim());
+  try {
+    localStorage.setItem(WEBOS_PROXY_KEY, proxyUrl.trim());
+    localStorage.setItem(WEBOS_TOKEN_KEY, token.trim());
+  } catch {
+    // file:// storage can throw; the in-memory session still uses the previous values.
+  }
 }
 
 export function proxyAuthHeaders(): Record<string, string> {
@@ -35,6 +39,7 @@ export function isCompanionProxyUrl(url: string): boolean {
 export function proxyUrl(upstream: string): string {
   const base = getWebOSProxyUrl();
   if (!base || !/^https?:\/\//i.test(upstream)) return upstream;
+  if (isCompanionProxyUrl(upstream)) return upstream;
   try {
     const url = new URL(`${base.replace(/\/+$/, '')}/proxy`);
     url.searchParams.set('url', upstream);

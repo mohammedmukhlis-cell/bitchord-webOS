@@ -68,7 +68,7 @@ export function replaceColorMix(code: string): string {
       .map((operand) => operand.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim())
       .find((operand) => operand && !/^transparent$/i.test(operand)) ?? 'transparent';
     const color = colorOperand?.replace(/\s+[-+]?(?:\d*\.?\d+)%$/, '').trim();
-    if (transparentOperand && colorOperand && color === 'var(--systemPrimary)') {
+    if (transparentOperand && colorOperand && color) {
       const colorPercent = colorOperand.match(/\s+([-+]?(?:\d*\.?\d+))%$/)?.[1];
       const transparentPercent = transparentOperand.match(/\s+([-+]?(?:\d*\.?\d+))%$/)?.[1];
       const colorWeight =
@@ -77,7 +77,9 @@ export function replaceColorMix(code: string): string {
         transparentPercent === undefined ? (colorPercent === undefined ? 50 : 100 - Number(colorPercent)) : Number(transparentPercent);
       const totalWeight = colorWeight + transparentWeight;
       const opacity = totalWeight === 0 ? 0 : Math.max(0, Math.min(1, colorWeight / totalWeight));
-      fallback = `rgba(255, 255, 255, ${opacity})`;
+      fallback = color === 'var(--systemPrimary)' || color === '#fff' || color === '#ffffff' || color === 'white'
+        ? `rgba(255, 255, 255, ${opacity})`
+        : color;
     }
     output = output.slice(0, start) + fallback + output.slice(end + 1);
   }
@@ -155,10 +157,62 @@ export function replaceAspectRatio(code: string): string {
 
 export function replaceOklab(code: string): string {
   return code
-    .replace(/\s+in\s+oklab\b/gi, ' in srgb')
-    .replace(/\s+in\s+oklch\b/gi, ' in srgb')
+    .replace(/\s+in\s+oklab\b/gi, '')
+    .replace(/\s+in\s+oklch\b/gi, '')
+    .replace(/\s+in\s+srgb\b/gi, '')
     .replace(/oklab\([^)]*\)/gi, 'rgb(128, 128, 128)')
     .replace(/oklch\([^)]*\)/gi, 'rgb(128, 128, 128)');
+}
+
+export function replaceContainIntrinsicSize(code: string): string {
+  return code.replace(/contain-intrinsic-size\s*:\s*auto\s+/gi, 'contain-intrinsic-size:');
+}
+
+export function replaceLinearEasing(code: string): string {
+  return code.replace(/linear\((?:[^()]|\([^()]*\))*\)/g, 'cubic-bezier(0.22, 1, 0.36, 1)');
+}
+
+function scaleValue(raw: string): string {
+  const value = raw.trim();
+  if (value.endsWith('%')) {
+    const numeric = Number(value.slice(0, -1));
+    return Number.isFinite(numeric) ? String(numeric / 100) : '1';
+  }
+  return value;
+}
+
+export function replaceIndividualTransforms(code: string): string {
+  return code.replace(/\{([^{}]+)\}/g, (block, body: string) => {
+    const translate = /(?:^|;)\s*translate\s*:\s*([^;]+)/i.exec(body);
+    const scale = /(?:^|;)\s*scale\s*:\s*([^;]+)/i.exec(body);
+    if (!translate && !scale) return block;
+    const existing = /(?:^|;)\s*transform\s*:\s*([^;]+)/i.exec(body);
+    let next = body
+      .replace(/(?:^|;)\s*translate\s*:\s*[^;]+;?/gi, ';')
+      .replace(/(?:^|;)\s*scale\s*:\s*[^;]+;?/gi, ';')
+      .replace(/(?:^|;)\s*transform\s*:\s*[^;]+;?/gi, ';')
+      .replace(/transition-property\s*:\s*([^;]+)/gi, (_match, props: string) =>
+        `transition-property:${props.replace(/\b(?:scale|translate)\b/g, 'transform')}`,
+      );
+    const parts: string[] = [];
+    if (existing?.[1] && existing[1].trim() !== 'none') parts.push(existing[1].trim());
+    if (translate) {
+      const raw = translate[1]!.trim();
+      if (raw !== 'none') {
+        const vals = raw.split(/\s+/);
+        parts.push(vals.length > 1 ? `translate(${vals[0]},${vals[1]})` : `translate(${vals[0]},0)`);
+      }
+    }
+    if (scale) {
+      const raw = scale[1]!.trim();
+      if (raw !== 'none') {
+        const vals = raw.split(/\s+/).map(scaleValue);
+        parts.push(vals.length > 1 ? `scale(${vals[0]},${vals[1]})` : `scale(${vals[0]})`);
+      }
+    }
+    const transform = parts.length ? parts.join(' ') : 'none';
+    return `{${next};transform:${transform};}`;
+  });
 }
 
 export function replaceContainerQueries(code: string): string {
@@ -181,15 +235,21 @@ export function replaceOverflowClip(code: string): string {
 }
 
 export function downgradeCss(code: string): string {
-  return replaceOklab(
-    replaceOverflowClip(
-      prefixMaskImage(
-        replaceAspectRatio(
-          replaceViewportUnits(
-            expandIsWhereSelectors(
-              replaceHasSelectors(
-                replaceColorMix(
-                  replaceContainerQueries(flattenCssAtLayers(code)),
+  return replaceIndividualTransforms(
+    replaceLinearEasing(
+      replaceContainIntrinsicSize(
+        replaceOklab(
+          replaceOverflowClip(
+            prefixMaskImage(
+              replaceAspectRatio(
+                replaceViewportUnits(
+                  expandIsWhereSelectors(
+                    replaceHasSelectors(
+                      replaceColorMix(
+                        replaceContainerQueries(flattenCssAtLayers(code)),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -201,13 +261,15 @@ export function downgradeCss(code: string): string {
 }
 
 export function downgradeJsEmbeddedCss(code: string): string {
-  return replaceOklab(
-    replaceOverflowClip(
-      prefixMaskImage(
-        replaceViewportUnits(
-          expandIsWhereSelectors(
-            replaceHasSelectors(
-              replaceColorMix(replaceContainerQueries(code)),
+  return replaceContainIntrinsicSize(
+    replaceOklab(
+      replaceOverflowClip(
+        prefixMaskImage(
+          replaceViewportUnits(
+            expandIsWhereSelectors(
+              replaceHasSelectors(
+                replaceColorMix(replaceContainerQueries(code)),
+              ),
             ),
           ),
         ),

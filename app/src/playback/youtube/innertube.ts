@@ -2,6 +2,7 @@ import type { Innertube, Types } from 'youtubei.js/web';
 import { getBridge } from '@/extension/bridge';
 import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
 import { trackLog } from '../trackLog';
+import { config } from '@/config';
 
 /**
  * The page's YouTube.js instance, created on first use (YouTube.js is large,
@@ -117,6 +118,23 @@ async function simpleRequestFetch(input: RequestInfo | URL, init?: RequestInit):
 
   if (!YOUTUBE_HOSTS.has(url.hostname) || url.pathname.startsWith('/api/jnn/')) {
     return fetch(input, init);
+  }
+
+  if (config.webOS) {
+    const bridge = getBridge();
+    if (bridge) {
+      const method = (init?.method ?? request?.method ?? 'GET').toUpperCase() as 'GET' | 'POST';
+      let body: string | undefined;
+      if (typeof init?.body === 'string') body = init.body;
+      else if (request && method !== 'GET') body = await request.text();
+      const headers: Record<string, string> = {};
+      new Headers(init?.headers ?? request?.headers).forEach((value, key) => {
+        if (key.toLowerCase() === 'content-type' || SAFELISTED.has(key.toLowerCase())) headers[key] = value;
+      });
+      const result = await bridge.call('yt.fetch', { url: url.toString(), method: method === 'POST' ? 'POST' : 'GET', headers, body, auth: false }, { signal: init?.signal ?? request?.signal ?? undefined });
+      const payload = result.bodyEncoding === 'base64' ? Uint8Array.from(atob(result.body), (c) => c.charCodeAt(0)) : result.body;
+      return new Response(result.status === 204 || result.status === 304 ? null : payload, { status: result.status, headers: result.headers });
+    }
   }
 
   const method = init?.method ?? request?.method ?? 'GET';

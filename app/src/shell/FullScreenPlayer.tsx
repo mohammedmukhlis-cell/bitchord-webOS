@@ -779,7 +779,7 @@ export function FullScreenPlayer() {
   // A music video on its own (or with the overlay Lyrics drawer) fills the window.
   const theater = video && !showQueue;
   // ...and hides the controls and the pointer while it plays undisturbed.
-  const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
+  const hidden = theater && playing && idle && !config.webOS ? ' pointer-events-none opacity-0' : '';
   const glassy = fullScreenTheme === 'glassy' && !theater;
   const chromeStyle = glassy
     ? 'grid size-8 place-items-center rounded-full bg-white/10 text-secondary ring-1 ring-white/18 [backdrop-filter:blur(18px)_saturate(1.5)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-[background-color,color] duration-100 ease-in hover:bg-white/18 hover:text-primary'
@@ -789,7 +789,7 @@ export function FullScreenPlayer() {
     : 'grid size-8 flex-none place-items-center rounded-full bg-quinary text-primary hover:bg-quaternary';
   const corner = `absolute z-3 ${chromeStyle} transition-[background-color,color,opacity,right] duration-300 ease-panel${hidden}`;
   const showWindowFullScreen =
-    !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
+    !config.webOS && !(windowMaximized && !windowFullScreen) && (Boolean(desktop?.window) || document.fullscreenEnabled);
 
   const isClosing = fullScreenPhase === 'closing';
 
@@ -852,7 +852,7 @@ export function FullScreenPlayer() {
       {video && (
         <div
           data-fs-corner
-          className={`absolute top-[18px] z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
+          className={`absolute top-4 z-3 transition-[opacity,right] duration-300 ease-panel${hidden}${
             showWindowFullScreen
               ? videoLyricsOpen
                 ? ' right-15 sm:right-[400px]'

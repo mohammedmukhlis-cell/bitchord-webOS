@@ -15,7 +15,7 @@ import { detailFooter } from './pageStyles';
 
 /** An album (report §3): header, numbered tracks, footer, "more" shelves. */
 export default function AlbumPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  const id = useParams().id ?? '';
   const { missing } = useYouTubeReady();
   const album = useAlbum(id);
   usePageTint(useArtworkColor(album.data?.thumbnail));

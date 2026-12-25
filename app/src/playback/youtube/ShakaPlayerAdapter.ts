@@ -9,6 +9,8 @@
 // DRM content), and the non-null assertions strict TypeScript needs.
 
 import shaka from 'shaka-player/dist/shaka-player.compiled';
+import { config } from '@/config';
+import { proxyAuthHeaders, proxyUrl } from '@/utils/webosProxy';
 
 import { FormatKeyUtils, type CacheManager, type RequestMetadataManager, isGoogleVideoURL } from 'googlevideo/utils';
 
@@ -314,7 +316,11 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       }
 
 
-      const response = await fetch(uri, init);
+      const fetchUri = config.webOS ? proxyUrl(uri) : uri;
+      const fetchInit = config.webOS
+        ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), ...proxyAuthHeaders() } }
+        : init;
+      const response = await fetch(fetchUri, fetchInit);
       headersReceived(headersToGenericObject(response.headers));
 
       if (requestMetadata && init.method !== 'HEAD' && response.ok && response.headers.get('content-type') === 'application/vnd.yt-ump') {

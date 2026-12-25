@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { VolumeIcon } from '@/components/icons/Transport';
 import { usePlayer } from '@/state/player';
 import { nextVolumeFromWheel } from './wheelVolume';
+import { config } from '@/config';
 
 /**
  * Apple's volume control (report §1): the speaker mutes, and hovering it
@@ -34,6 +35,7 @@ export const VOLUME_LEAVE_GRACE_MS = 450;
 /** What the level slides in over: the actions sharing the row get out of its way. */
 export const fadeForVolume =
   'transition-opacity group-data-volume-open/actions:pointer-events-none group-data-volume-open/actions:opacity-0';
+
 
 interface VolumeControlProps {
   open: boolean;

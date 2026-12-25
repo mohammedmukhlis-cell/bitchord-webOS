@@ -5,8 +5,12 @@ import {
   prefixMaskImage,
   replaceHasSelectors,
   replaceOklab,
+  replaceContainIntrinsicSize,
+  replaceIndividualTransforms,
+  replaceLinearEasing,
   replaceOverflowClip,
   replaceViewportUnits,
+  downgradeJsEmbeddedCss,
 } from './webosCssDowngrade';
 
 describe('webOS CSS downgrade', () => {
@@ -46,7 +50,29 @@ describe('webOS CSS downgrade', () => {
     expect(replaceOverflowClip('overflow-x:clip')).toBe('overflow-x:hidden');
   });
 
-  it('rewrites oklab interpolation to srgb', () => {
-    expect(replaceOklab('linear-gradient(90deg in oklab, red, blue)')).toBe('linear-gradient(90deg in srgb, red, blue)');
+  it('strips color interpolation functions Chromium 87 cannot parse', () => {
+    expect(replaceOklab('linear-gradient(90deg in oklab, red, blue)')).toBe('linear-gradient(90deg, red, blue)');
+    expect(replaceOklab('linear-gradient(90deg in srgb, red, blue)')).toBe('linear-gradient(90deg, red, blue)');
+  });
+
+  it('drops the auto keyword from contain-intrinsic-size and lowers translate/scale', () => {
+    expect(replaceContainIntrinsicSize('contain-intrinsic-size:auto 280px')).toBe('contain-intrinsic-size:280px');
+    expect(replaceIndividualTransforms('.x{translate:-50% 0;scale:1.05}')).toContain('transform:translate(-50%,0) scale(1.05)');
+    expect(replaceLinearEasing('--spring:linear(0, 1)')).toContain('cubic-bezier');
+  });
+
+  it('does not rewrite JavaScript object literals or linear calls', () => {
+    const source = 'const x={scale:1,y:2};linear(0,1)';
+    expect(downgradeJsEmbeddedCss(source)).toBe(source);
+  });
+
+  it('lowers translate none and percentage scales without invalid transform values', () => {
+    const none = replaceIndividualTransforms('.x{translate:none}');
+    expect(none).not.toContain('translateX(none)');
+    expect(none).toContain('transform:none');
+    const scaled = replaceIndividualTransforms('.x{scale:400%}');
+    expect(scaled).toContain('transform:scale(4)');
+    expect(scaled).not.toContain('scale(400%)');
+    expect(replaceIndividualTransforms('.x{transform:rotate(2deg);scale:1.1}')).toContain('transform:rotate(2deg) scale(1.1)');
   });
 });

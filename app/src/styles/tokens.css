@@ -249,29 +249,29 @@
  */
 [data-tint='dark'] {
   --systemPrimary: #ffffffeb;
-  --systemSecondary: color-mix(in srgb, #ffffff 64%, var(--page-tint));
-  --systemTertiary: color-mix(in srgb, #ffffff 40%, var(--page-tint));
+  --systemSecondary: #ffffffa3;
+  --systemTertiary: #ffffff66;
   --labelDivider: #ffffff1f;
   --tracklistHoverColor: #ffffff14;
   --systemQuinary: #ffffff12;
   --systemQuaternary: #ffffff24;
   --button-pill-color: #000000;
   --button-pill-background-color: #ffffff;
-  --genericJoeColor: color-mix(in srgb, #ffffff 10%, var(--page-tint));
+  --genericJoeColor: #ffffff1a;
   color: var(--systemPrimary);
 }
 
 [data-tint='light'] {
   --systemPrimary: #000000e0;
-  --systemSecondary: color-mix(in srgb, #000000 60%, var(--page-tint));
-  --systemTertiary: color-mix(in srgb, #000000 40%, var(--page-tint));
+  --systemSecondary: #00000099;
+  --systemTertiary: #00000066;
   --labelDivider: #0000001f;
   --tracklistHoverColor: #00000012;
   --systemQuinary: #0000000f;
   --systemQuaternary: #00000024;
   --button-pill-color: #ffffff;
   --button-pill-background-color: #000000;
-  --genericJoeColor: color-mix(in srgb, #000000 8%, var(--page-tint));
+  --genericJoeColor: #00000014;
   color: var(--systemPrimary);
 }
 

@@ -28,9 +28,21 @@ export function Dialog({ title, description, children, actions, onClose, onSubmi
   const id = useId();
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('[role="dialog"] button, [role="alertdialog"] button')?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKey, true);
+      previous?.focus();
+    };
   }, [onClose]);
 
   const card = 'flex w-[min(420px,calc(100vw-32px))] animate-zoom flex-col gap-3 rounded-[14px] bg-page p-5 shadow-glass';

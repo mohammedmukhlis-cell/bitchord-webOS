@@ -76,7 +76,14 @@ function extractUrl(sig: RawSignature): string | null {
     sig.originalUrl,
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === 'string' && candidate.startsWith('http')) return candidate;
+    if (typeof candidate === 'string') {
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === 'https:') return parsed.toString();
+      } catch {
+        // Ignore untrusted signature URLs that are not absolute HTTPS.
+      }
+    }
   }
   return null;
 }

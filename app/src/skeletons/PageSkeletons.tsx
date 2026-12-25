@@ -65,7 +65,7 @@ export function ArtistSkeleton() {
   return (
     <div aria-busy="true">
       {/* The artist hero is ~1.93:1 of the content column (604px tall at 1165px). */}
-      <SkeletonBlock className="aspect-[1165/604] max-h-[70vh] w-full" radius={0} />
+      <SkeletonBlock className="webos-artist-hero aspect-[1165/604] max-h-[70vh] w-full" radius={0} style={{ ['--webos-aspect' as string]: '51.8%' }} />
       <ShelfSkeleton kind="tracks" />
       <ShelfSkeleton kind="square" />
       <ShelfSkeleton kind="square" />

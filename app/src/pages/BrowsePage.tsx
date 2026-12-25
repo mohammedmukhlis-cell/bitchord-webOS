@@ -10,7 +10,7 @@ import { seeAllGrid, seeAllTracks } from './pageStyles';
 
 /** See All, moods and genres: a grid, a song list, or shelves, whichever the page is. */
 export default function BrowsePage() {
-  const browseId = decodeURIComponent(useParams().id ?? '');
+  const browseId = useParams().id ?? '';
   const [params] = useSearchParams();
   const { missing } = useYouTubeReady();
   const browse = useBrowse({ browseId, params: params.get('params') });

@@ -147,12 +147,10 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
             onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
           />
         )}
-        {!config.webOS && (
-          <VideoSurface
-            mode="mini"
-            className={`absolute inset-0 transition-opacity duration-300 ${video ? 'opacity-100' : 'opacity-0'}`}
-          />
-        )}
+        <VideoSurface
+          mode="mini"
+          className={`absolute inset-0 transition-opacity duration-300 ${video ? 'opacity-100' : 'opacity-0'}`}
+        />
         {/* Hovering anywhere on the player pill dims the artwork and shows the expand glyph. */}
         <span
           className="absolute inset-0 grid place-items-center bg-[rgb(0_0_0/0.5)] text-white opacity-0 transition-opacity duration-200 group-hover/pill:opacity-100 group-focus-visible/art:opacity-100"
@@ -174,7 +172,7 @@ function LcdPlaying({ nowPlaying }: { nowPlaying: NonNullable<ReturnType<typeof 
               {title}
             </PageLink>
             {track?.explicit && <ExplicitBadge size={11} />}
-            <span className="relative ms-1.5 hidden shrink-0 items-center has-[button,[data-visible]]:inline-flex">
+            <span className="relative ms-1.5 inline-flex shrink-0 items-center empty:hidden">
               <span
                 ref={scrubber.qualityLabel}
                 className="inline-flex items-center will-change-[opacity,transform] [&[data-hidden]]:pointer-events-none [&[data-hidden]]:absolute [&[data-hidden]]:inset-y-0 [&[data-hidden]]:left-0"

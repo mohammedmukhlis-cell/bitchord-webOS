@@ -224,13 +224,14 @@ export function Menu({
   }, [anchor]);
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+    panel.current?.querySelector<HTMLElement>('[role^="menuitem"], button, [tabindex="0"]')?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
+        event.stopPropagation();
         const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
         const index = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
@@ -241,6 +242,7 @@ export function Menu({
       if (!panel.current?.contains(event.target as Node)) requestClose();
     };
     const onScroll = (event: Event) => {
+      if (document.documentElement.classList.contains('webos')) return;
       if (!panel.current?.contains(event.target as Node)) requestClose();
     };
     const onResize = () => requestClose();
@@ -254,7 +256,7 @@ export function Menu({
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [requestClose]);
+  }, [requestClose, children]);
 
   return createPortal(
     <>

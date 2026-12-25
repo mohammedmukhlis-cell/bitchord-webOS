@@ -14,7 +14,7 @@ export function detectWebOS(): boolean {
 export const isWebOS = detectWebOS();
 
 const FOCUSABLE =
-  'button:not([disabled]):not([aria-hidden="true"]),a[href]:not([aria-hidden="true"]),input:not([disabled]):not([aria-hidden="true"]),select:not([disabled]):not([aria-hidden="true"]),[tabindex="0"]:not([aria-hidden="true"]),[data-scrubber]';
+  'button:not([disabled]):not([aria-hidden="true"]),a[href]:not([aria-hidden="true"]),input:not([disabled]):not([aria-hidden="true"]),textarea:not([disabled]):not([aria-hidden="true"]),select:not([disabled]):not([aria-hidden="true"]),[tabindex="0"]:not([aria-hidden="true"]),[data-scrubber]';
 
 function isInteractable(element: HTMLElement): boolean {
   const rect = element.getBoundingClientRect();
@@ -110,10 +110,34 @@ export function initWebOSRemote(handlers: {
         break;
     }
 
+    if (event.defaultPrevented) return;
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return;
-    if (event.key === 'Enter') return;
+    if (event.key === 'Enter') {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLInputElement && (focused.type === 'checkbox' || focused.type === 'radio')) {
+        event.preventDefault();
+        focused.click();
+      }
+      return;
+    }
 
     const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (current instanceof HTMLSelectElement && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) return;
+    if (current instanceof HTMLInputElement && current.type === 'range' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      return;
+    }
+    if (current instanceof HTMLInputElement && ['text', 'url', 'password', 'search', 'email'].includes(current.type) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const start = current.selectionStart ?? 0;
+      const end = current.selectionEnd ?? 0;
+      if (event.key === 'ArrowLeft' && start > 0) return;
+      if (event.key === 'ArrowRight' && end < current.value.length) return;
+    }
+    if (current instanceof HTMLTextAreaElement && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      const atStart = (current.selectionStart ?? 0) === 0;
+      const atEnd = (current.selectionEnd ?? 0) === current.value.length;
+      if (event.key === 'ArrowUp' && !atStart) return;
+      if (event.key === 'ArrowDown' && !atEnd) return;
+    }
     if (current?.closest('[data-scrubber]') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       seekBy(event.key === 'ArrowRight' ? 5 : -5);
@@ -124,7 +148,7 @@ export function initWebOSRemote(handlers: {
     const overlay = topWebOSOverlay();
     const candidates = focusCandidates(overlay ?? document);
     if (!candidates.length) return;
-    if (!current || (overlay && !overlay.contains(current))) {
+    if (!current || current === document.body || !candidates.includes(current) || (overlay && !overlay.contains(current))) {
       candidates[0]?.focus();
       candidates[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;

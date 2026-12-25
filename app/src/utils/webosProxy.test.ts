@@ -27,6 +27,7 @@ describe('webOS proxy URLs', () => {
     expect(proxied.pathname).toBe('/proxy');
     expect(proxied.searchParams.get('url')).toBe('https://rr.googlevideo.com/videoplayback?id=track');
     expect(proxied.searchParams.get('token')).toBeNull();
+    expect(proxyUrl(proxied.toString())).toBe(proxied.toString());
   });
 
   it('adds Authorization when fetching a companion proxy URL', async () => {

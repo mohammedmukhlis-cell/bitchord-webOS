@@ -274,7 +274,7 @@ export function applyMixingCharsStyle(
     el.style.opacity = opacity.toFixed(3);
     el.style.textShadow =
       glow > 0.02
-        ? `0 0 ${(8 * glow).toFixed(2)}px color-mix(in srgb, var(--systemPrimary) ${(48 * glow).toFixed(1)}%, transparent)`
+        ? `0 0 ${(8 * glow).toFixed(2)}px rgba(255, 255, 255, ${(0.48 * glow).toFixed(3)})`
         : '';
   });
 }

@@ -149,6 +149,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
             </span>
           )}
           <button
+            data-webos-action=""
             className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
               variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
             }`}
@@ -203,7 +204,7 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
           <TrackMenu
             track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
             source={source}
-            className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid"
+            className="absolute end-2.5 hidden size-7 place-items-center rounded-full text-key group-focus-within/row:grid group-hover/row:grid hover:bg-quinary data-open:grid webos-row-menu"
           />
         )}
       </div>

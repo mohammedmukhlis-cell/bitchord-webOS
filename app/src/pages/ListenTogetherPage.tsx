@@ -238,7 +238,7 @@ function InParty() {
       </h2>
       <section className={settingsUi.group}>
         {state.members.map((m) => (
-          <div key={m.memberId} className={settingsUi.integrationPlain}>
+          <div key={m.memberId} className={settingsUi.integration}>
             <Avatar name={m.displayName} url={m.avatarUrl} />
             <span className={settingsUi.integrationName}>
               {m.displayName}
@@ -263,6 +263,7 @@ function InParty() {
           label="AutoPlay"
           detail="Keep the party going with similar music when the queue runs out."
           checked={state.playback.autoplayEnabled}
+          disabled={locked}
           onChange={(on) => !locked && party.setAutoplay(on)}
         />
         {isHost && (

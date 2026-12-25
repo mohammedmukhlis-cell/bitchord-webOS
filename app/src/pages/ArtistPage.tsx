@@ -204,6 +204,8 @@ function useLatestRelease(item: MusicItem): {
         }
       }
       playTrack(item);
+    } catch {
+      // A failed album or playlist lookup should not become an unhandled rejection.
     } finally {
       setPlaying(false);
     }
@@ -440,7 +442,7 @@ function AboutSignature({
  * colour behind the whole page, and its colour on the Play button.
  */
 export default function ArtistPage() {
-  const id = decodeURIComponent(useParams().id ?? '');
+  const id = useParams().id ?? '';
   const { missing } = useYouTubeReady();
   const artist = useArtist(id);
   const apple = useAppleArtistArt(artist.data?.name);
@@ -535,8 +537,8 @@ export default function ArtistPage() {
     <>
       {/* The hero (report §4): full-bleed 1165/604 frame matching Apple Art dimensions, expanding only for wide motion loops. */}
       <header
-        className="relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
-        style={heroGlassStyle}
+        className="webos-artist-hero relative w-full min-h-[340px] max-h-[min(704px,82vh)] overflow-hidden"
+        style={{ ...heroGlassStyle, ['--webos-aspect' as string]: `${(100 / heroAspect).toFixed(2)}%` }}
       >
         <BackButton variant="overlay" className="absolute top-4 left-(--body-gutter) z-2" />
         <button
@@ -628,12 +630,12 @@ export default function ArtistPage() {
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,var(--page-tint,var(--pageBG))_0%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_86%,transparent)_3%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_48%,transparent)_8%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_14%,transparent)_13%,transparent_18%)] max-sm:hidden"
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(90deg,var(--page-tint,var(--pageBG))_0%,transparent_18%)] max-sm:hidden"
           aria-hidden="true"
         />
         {/* The image melts into the page at the bottom (Apple's masked blur frame), into Apple's colour when the page is tinted with it. */}
         <div
-          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,transparent_45%,color-mix(in_srgb,var(--page-tint,var(--pageBG))_70%,transparent)_80%,var(--page-tint,var(--pageBG))_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(180deg,transparent_45%,var(--page-tint,var(--pageBG))_100%)]"
           aria-hidden="true"
         />
         <div className="absolute inset-x-0 bottom-6 z-2 flex flex-col items-center gap-1.5 px-(--body-gutter) text-center">

@@ -11,6 +11,9 @@ import { useSoftwareUpdate } from '@/shell/softwareUpdate';
 import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
 import { settingsUi } from './settingsStyles';
 import { getWebOSProxyToken, getWebOSProxyUrl, setWebOSProxyConfig } from '@/utils/webosProxy';
+import { queryClient } from '@/lib/queryClient';
+import { extensionQueryKey } from '@/extension/useExtension';
+import { ytAuthQueryKey } from '@/extension/useYtAuth';
 
 export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
   return (
@@ -84,6 +87,7 @@ export default function SettingsPage() {
   const [proxyUrl, setProxyUrl] = useState(() => getWebOSProxyUrl());
   const [proxyToken, setProxyToken] = useState(() => getWebOSProxyToken());
   const [proxySaved, setProxySaved] = useState(false);
+  const [proxyError, setProxyError] = useState('');
   const q = query.trim().toLowerCase();
   const match = (title: string) => !q || title.toLowerCase().includes(q);
   const accountMatch = match('Accounts') || match('Account & Integrations');
@@ -149,7 +153,7 @@ export default function SettingsPage() {
                 type="password"
                 value={proxyToken}
                 onChange={(event) => setProxyToken(event.currentTarget.value)}
-                placeholder="Optional"
+                placeholder="Required unless the proxy allows unauthenticated LAN"
                 className="h-10 w-full rounded-lg border border-search-border bg-page px-3 type-body text-primary"
               />
             </label>
@@ -158,13 +162,25 @@ export default function SettingsPage() {
                 type="button"
                 className="h-10 rounded-lg bg-key px-4 type-body text-page"
                 onClick={() => {
+                  try {
+                    const parsed = new URL(proxyUrl);
+                    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad');
+                  } catch {
+                    setProxyError('Enter a proxy URL that starts with http:// or https://');
+                    return;
+                  }
+                  setProxyError('');
                   setWebOSProxyConfig(proxyUrl, proxyToken);
+                  void queryClient.invalidateQueries({ queryKey: extensionQueryKey });
+                  void queryClient.invalidateQueries({ queryKey: ytAuthQueryKey });
+                  void queryClient.invalidateQueries({ queryKey: ['music'] });
                   setProxySaved(true);
                   window.setTimeout(() => setProxySaved(false), 2000);
                 }}
               >
                 {proxySaved ? 'Saved' : 'Save'}
               </button>
+              {proxyError && <p className="mt-2 type-callout text-secondary">{proxyError}</p>}
             </div>
           </section>
         )}
