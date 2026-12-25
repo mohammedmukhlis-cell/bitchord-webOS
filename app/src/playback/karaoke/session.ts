@@ -119,7 +119,11 @@ export function startKaraoke(): () => void {
     deckGeneration = usePlayer.getState().deck;
     current = '';
     useKaraoke.setState({ latencySec: LATENCY / ctx.sampleRate });
-    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: aborts.signal });
+    const audio = route.audio;
+    for (const event of ['play', 'seeked', 'ratechange'] as const) {
+      audio.addEventListener(event, anchor);
+      aborts.signal.addEventListener('abort', () => audio.removeEventListener(event, anchor), { once: true });
+    }
   }
 
   function tick() {

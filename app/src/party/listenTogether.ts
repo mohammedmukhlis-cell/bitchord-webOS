@@ -179,7 +179,12 @@ async function errorOf(response: Response): Promise<PartyError> {
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
+    const timeout = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15_000) : undefined;
+    response = await fetch(url, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init.headers },
+      signal: init.signal ?? timeout,
+    });
   } catch {
     throw new PartyError('unreachable', UNREACHABLE);
   }

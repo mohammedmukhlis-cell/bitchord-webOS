@@ -465,7 +465,7 @@ html.webos canvas {
 
 /* Clip only horizontally so tall Indic ascenders (rasso, dirga, chandrabindu) aren't shaved off. */
 @utility truncate {
-  overflow-x: clip;
+  overflow-x: hidden;
   overflow-y: visible;
   text-overflow: ellipsis;
   white-space: nowrap;
