@@ -1,4 +1,5 @@
 import { proxied } from '@/addons/media';
+import { proxyFetch } from '@/utils/webosProxy';
 import { fetchAlbumMotion, fetchTrackMotion } from '@/data/apple/motionArt';
 import { fetchCanvas } from '@/data/spotify/api';
 import type { Track } from '@/data/music/types';
@@ -32,7 +33,7 @@ async function fetchUrlBytes(url: string, signal?: AbortSignal): Promise<Uint8Ar
     const onOuterAbort = () => controller.abort();
     signal?.addEventListener('abort', onOuterAbort, { once: true });
     try {
-      const res = await fetch(target, { mode: 'cors', credentials: 'omit', signal: controller.signal });
+      const res = await proxyFetch(target, { mode: 'cors', credentials: 'omit', signal: controller.signal });
       if (!res.ok) return null;
       return new Uint8Array(await res.arrayBuffer());
     } catch {

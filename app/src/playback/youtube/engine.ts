@@ -21,6 +21,7 @@ import {
 } from '@/playback/exclusiveTransport';
 import { isLossless, summary } from '@/addons/format';
 import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
+import { authorizeProxyRequest } from '@/utils/webosProxy';
 import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
 import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
 import {
@@ -424,6 +425,7 @@ export class YouTubeEngine {
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
     player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
       if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      authorizeProxyRequest(request);
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;

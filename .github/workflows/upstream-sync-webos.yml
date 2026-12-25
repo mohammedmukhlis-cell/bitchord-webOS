@@ -81,7 +81,7 @@ jobs:
           mkdir -p /tmp/bitchord-webos-owned/app/src/extension /tmp/bitchord-webos-owned/app/src/utils /tmp/bitchord-webos-owned/app
           cp -a app/vite.config.webos.ts /tmp/bitchord-webos-owned/app/
           cp -a app/src/extension/webosBridge.ts /tmp/bitchord-webos-owned/app/src/extension/
-          cp -a app/src/utils/webosNav.ts app/src/utils/webosProxy.ts /tmp/bitchord-webos-owned/app/src/utils/
+          cp -a app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts /tmp/bitchord-webos-owned/app/src/utils/
 
       - name: Merge upstream
         id: upstream_merge
@@ -97,14 +97,14 @@ jobs:
       - name: Restore webOS-owned files
         if: always() && env.UPDATE_COUNT != '0'
         run: |
-          rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
+          rm -rf webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts
           mkdir -p app/src/extension app/src/utils
           cp -a /tmp/bitchord-webos-owned/webos /tmp/bitchord-webos-owned/proxy .
           cp -a /tmp/bitchord-webos-owned/README.md README.md
           cp -a /tmp/bitchord-webos-owned/app/vite.config.webos.ts app/
           cp -a /tmp/bitchord-webos-owned/app/src/extension/webosBridge.ts app/src/extension/
-          cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts app/src/utils/
-          git add -- README.md webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts
+          cp -a /tmp/bitchord-webos-owned/app/src/utils/webosNav.ts /tmp/bitchord-webos-owned/app/src/utils/webosProxy.ts /tmp/bitchord-webos-owned/app/src/utils/webosPolyfills.ts app/src/utils/
+          git add -- README.md webos proxy app/vite.config.webos.ts app/src/extension/webosBridge.ts app/src/utils/webosNav.ts app/src/utils/webosProxy.ts app/src/utils/webosPolyfills.ts
 
       - name: Check unresolved shared-file conflicts
         id: conflict_check
@@ -174,6 +174,7 @@ jobs:
           pnpm test
           pnpm typecheck
           pnpm build:webos
+          node scripts/stamp-webos-version.mjs
           rm -rf release-webos
           ares-package --no-minify app/dist-webos -o release-webos
 
@@ -191,4 +192,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: webos-sync-${{ github.run_id }}
         run: |
-          gh release create "${RELEASE_TAG}" release-webos/com.bitchord.webos_1.0.0_all.ipk --repo "${REPOSITORY}" --title "BitChord webOS ${RELEASE_TAG}" --notes "Automatic webOS package built from upstream ${UPSTREAM_HEAD}"
+          IPK=$(ls release-webos/com.bitchord.webos_*_all.ipk | head -n 1)
+          gh release create "${RELEASE_TAG}" "${IPK}" --repo "${REPOSITORY}" --title "BitChord webOS ${RELEASE_TAG}" --notes "Automatic webOS package built from upstream ${UPSTREAM_HEAD}"

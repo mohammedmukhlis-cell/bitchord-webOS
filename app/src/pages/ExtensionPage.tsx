@@ -9,7 +9,7 @@ import { useExtension, type ExtensionStatus } from '@/extension/useExtension';
 import { downloadUrl, useExtensionUpdate, usePublishedExtension, type PublishedExtension } from '@/extension/useExtensionUpdate';
 import { useRefreshYtAuth, useSetConnected, useYtAuth, type YtAuthStatus } from '@/extension/useYtAuth';
 import { PrefetchLink } from '@/components/PrefetchLink';
-import { getWebOSProxyToken, getWebOSProxyUrl } from '@/utils/webosProxy';
+import { getWebOSProxyUrl, proxyAuthHeaders } from '@/utils/webosProxy';
 import { DiscordIntegration, SpotifyIntegration } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
@@ -128,10 +128,7 @@ export default function ExtensionPage() {
 
   if (config.webOS) {
     const proxyUrl = getWebOSProxyUrl().replace(/\/+$/, '');
-    const proxyToken = getWebOSProxyToken();
-    const authPageUrl = proxyUrl
-      ? `${proxyUrl}/auth${proxyToken ? `?token=${encodeURIComponent(proxyToken)}` : ''}`
-      : '';
+    const authPageUrl = proxyUrl ? `${proxyUrl}/auth` : '';
     const ytState = auth.state === 'ready' ? auth.auth : null;
 
     const callProxyAuth = async (method: 'POST' | 'DELETE', cookie?: string) => {
@@ -144,10 +141,12 @@ export default function ExtensionPage() {
       setCookieError(null);
       try {
         const target = new URL(`${proxyUrl}/auth`);
-        if (proxyToken) target.searchParams.set('token', proxyToken);
         const res = await fetch(target.toString(), {
           method,
-          headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+          headers: {
+            ...proxyAuthHeaders(),
+            ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          },
           body: method === 'POST' ? JSON.stringify({ cookie: cookie ?? '' }) : undefined,
         });
         const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
@@ -207,7 +206,7 @@ export default function ExtensionPage() {
                     {authPageUrl}
                   </div>
                   <ol className="mt-3 list-decimal ps-[18px] space-y-1">
-                    <li>Follow the steps on that page to paste your YouTube Music cookie from a browser.</li>
+                    <li>Enter the companion bearer token, then paste your YouTube Music cookie from a browser.</li>
                     <li>Press <strong>Check Sign-In Status</strong> below to load your account on the TV.</li>
                   </ol>
                   <div className="mt-3 flex flex-wrap gap-2">

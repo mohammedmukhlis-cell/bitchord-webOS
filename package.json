@@ -17,7 +17,7 @@
     "test": "pnpm -r test && node --test proxy/server.test.mjs",
     "fixtures": "node scripts/capture-fixtures.mjs",
     "build:webos": "pnpm --filter @bitchord/app build:webos",
-    "pack:ipk": "pnpm build:webos && ares-package --no-minify app/dist-webos -o release-webos"
+    "pack:ipk": "pnpm build:webos && node scripts/stamp-webos-version.mjs && ares-package --no-minify app/dist-webos -o release-webos"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

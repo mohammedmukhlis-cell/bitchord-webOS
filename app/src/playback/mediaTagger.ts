@@ -1,4 +1,5 @@
 import { proxied } from '@/addons/media';
+import { proxyFetch } from '@/utils/webosProxy';
 import { highestArtwork } from '@/lib/artwork';
 
 export interface MediaTagMetadata {
@@ -115,7 +116,7 @@ async function fetchImageUrl(url: string): Promise<FetchedCover | null> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), COVER_FETCH_TIMEOUT_MS) : null;
   try {
-    const res = await fetch(url, {
+    const res = await proxyFetch(url, {
       mode: 'cors',
       credentials: 'omit',
       signal: controller?.signal,

@@ -2,6 +2,7 @@ import { Constants, Utils, YT } from 'youtubei.js/web';
 import { SabrStream } from 'googlevideo/sabr-stream';
 import { buildSabrFormat, EnabledTrackTypes } from 'googlevideo/utils';
 import { proxied } from '@/addons/media';
+import { proxyFetch } from '@/utils/webosProxy';
 import { addonStreamFor, isAddonKey, streamForKey } from '@/addons/resolve';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { fetchManifestAudio } from '@/playback/manifestFile';
@@ -445,7 +446,7 @@ export async function fetchAddonTrackAudio(
     };
   }
 
-  const response = await fetch(proxied(stream.url), { signal, credentials: 'omit' });
+  const response = await proxyFetch(proxied(stream.url), { signal, credentials: 'omit' });
   if (!response.ok || !response.body) throw new Error(`addon audio HTTP ${response.status}`);
   const reader = response.body.getReader();
   const parts: Uint8Array[] = [];

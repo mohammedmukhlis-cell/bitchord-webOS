@@ -26,6 +26,18 @@ describe('webOS proxy URLs', () => {
     expect(proxied.origin).toBe('http://192.168.1.10:8787');
     expect(proxied.pathname).toBe('/proxy');
     expect(proxied.searchParams.get('url')).toBe('https://rr.googlevideo.com/videoplayback?id=track');
-    expect(proxied.searchParams.get('token')).toBe('tv-token');
+    expect(proxied.searchParams.get('token')).toBeNull();
+  });
+
+  it('adds Authorization when fetching a companion proxy URL', async () => {
+    setWebOSProxyConfig('http://192.168.1.10:8787', 'tv-token');
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer tv-token');
+      return new Response('ok');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { proxyFetch } = await import('./webosProxy');
+    await proxyFetch('http://192.168.1.10:8787/proxy?url=https://example.test/a');
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 });

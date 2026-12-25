@@ -8,7 +8,7 @@ import {
   type ParamsOf,
   type ResultOf,
 } from '@bitchord/shared/bridge';
-import { getWebOSProxyUrl, getWebOSProxyToken } from '@/utils/webosProxy';
+import { getWebOSProxyUrl, proxyAuthHeaders } from '@/utils/webosProxy';
 
 let nextId = 0;
 
@@ -32,8 +32,6 @@ export function createWebOSBridge(): Bridge | null {
         params,
       };
       const url = new URL(`${proxy.replace(/\/+$/, '')}/bridge`);
-      const token = getWebOSProxyToken();
-      if (token) url.searchParams.set('token', token);
       const controller = new AbortController();
       const abort = () => controller.abort();
       options?.signal?.addEventListener('abort', abort, { once: true });
@@ -41,10 +39,11 @@ export function createWebOSBridge(): Bridge | null {
       try {
         const response = await fetch(url.toString(), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...proxyAuthHeaders() },
           body: JSON.stringify(request),
           signal: controller.signal,
         });
+        if (!response.ok) throw new Error(`webOS bridge HTTP ${response.status}`);
         const data = await response.json() as BridgeResponse<M>;
         if (!data || data.id !== id) throw new Error('Malformed webOS bridge response');
         if (data.ok) return data.result;

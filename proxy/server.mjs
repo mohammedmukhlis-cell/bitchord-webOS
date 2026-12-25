@@ -28,6 +28,15 @@ const SIGNING_COOKIES = ['SAPISID', '__Secure-3PAPISID', '__Secure-1PAPISID'];
 const WEB_REMIX_VERSION = '1.20251006.03.00';
 const MAX_LOGINS = 5;
 const ACCOUNTS_TTL_MS = 10 * 60_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
+const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+const AUTH_HOST_SUFFIXES = [
+  'youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'googleapis.com',
+  'googlevideo.com',
+];
 const SIGNED_OUT_STATE = {
   browserSignedIn: false,
   connected: true,
@@ -37,40 +46,66 @@ const SIGNED_OUT_STATE = {
   problem: null,
 };
 
-export function isPrivateAddress(address) {
-  if (!net.isIP(address)) return true;
-  if (net.isIP(address) === 6) {
-    const lower = address.toLowerCase().split('%')[0];
-    return lower === '::' ||
-      lower === '::1' ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      lower.startsWith('fe8') ||
-      lower.startsWith('fe9') ||
-      lower.startsWith('fea') ||
-      lower.startsWith('feb') ||
-      lower.startsWith('ff') ||
-      lower.startsWith('::ffff:127.') ||
-      lower.startsWith('::ffff:10.') ||
-      lower.startsWith('::ffff:192.168.') ||
-      /^::ffff:(172\.(1[6-9]|2\d|3[01])\.)/.test(lower);
-  }
+export function stripHostBrackets(hostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+}
+
+function ipv4FromMapped(address) {
+  const lower = stripHostBrackets(address).split('%')[0];
+  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+  if (dotted) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
+  if (!hex) return null;
+  const hi = Number.parseInt(hex[1], 16);
+  const lo = Number.parseInt(hex[2], 16);
+  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+}
+
+function isPrivateIPv4(address) {
   const octets = address.split('.').map(Number);
-  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet))) return true;
+  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return true;
   return octets[0] === 10 ||
     octets[0] === 127 ||
     octets[0] === 0 ||
+    (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127) ||
     (octets[0] === 169 && octets[1] === 254) ||
     (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
     (octets[0] === 192 && octets[1] === 168) ||
+    (octets[0] === 192 && octets[1] === 0 && octets[2] === 0) ||
+    (octets[0] === 198 && (octets[1] === 18 || octets[1] === 19)) ||
     octets[0] >= 224;
 }
 
+export function isPrivateAddress(address) {
+  const raw = stripHostBrackets(address).split('%')[0];
+  const mapped = ipv4FromMapped(raw);
+  if (mapped) return isPrivateIPv4(mapped);
+  const version = net.isIP(raw);
+  if (!version) return true;
+  if (version === 4) return isPrivateIPv4(raw);
+  const lower = raw.toLowerCase();
+  if (lower === '::' || lower === '::1') return true;
+  if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+  if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) return true;
+  if (lower.startsWith('ff')) return true;
+  if (lower.startsWith('2001:db8:') || lower === '2001:db8::') return true;
+  return false;
+}
+
+export function isGoogleAuthHost(hostname, extraHosts = []) {
+  const host = stripHostBrackets(hostname).replace(/\.$/, '');
+  if (!host) return false;
+  const allowed = [...AUTH_HOST_SUFFIXES, ...extraHosts.map((entry) => stripHostBrackets(entry).replace(/\.$/, ''))];
+  return allowed.some((suffix) => suffix && (host === suffix || host.endsWith(`.${suffix}`)));
+}
+
 export function hostAllowed(hostname, allowedHosts) {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const host = stripHostBrackets(hostname).replace(/\.$/, '');
   return allowedHosts.some((allowed) => {
     if (allowed === '*') return true;
-    return host === allowed || host.endsWith(`.${allowed}`);
+    const suffix = stripHostBrackets(allowed);
+    return host === suffix || host.endsWith(`.${suffix}`);
   });
 }
 
@@ -162,33 +197,70 @@ async function readJson(req, limit = 10 * 1024 * 1024) {
   }
 }
 
-function auth(req, requestUrl, bearerToken) {
-  if (!bearerToken) return true;
-  const provided = requestUrl.searchParams.get('token') ||
-    req.headers.authorization?.replace(/^Bearer\s+/i, '') ||
-    '';
-  return provided === bearerToken;
+function tokensEqual(provided, expected) {
+  const left = Buffer.from(String(provided));
+  const right = Buffer.from(String(expected));
+  if (left.length !== right.length) {
+    crypto.timingSafeEqual(right, right);
+    return false;
+  }
+  return crypto.timingSafeEqual(left, right);
 }
 
-async function validateTarget(target, options) {
-  if (target.protocol !== 'https:' && target.protocol !== 'http:') return 'invalid_protocol';
-  const hostname = target.hostname.toLowerCase();
-  if (!hostAllowed(hostname, options.allowedHosts)) return 'host_not_allowed';
+function auth(req, _requestUrl, bearerToken) {
+  if (!bearerToken) return true;
+  const provided = req.headers.authorization?.replace(/^Bearer\s+/i, '') || '';
+  return tokensEqual(provided, bearerToken);
+}
+
+async function resolveTarget(target, options) {
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') return { error: 'invalid_protocol' };
+  const hostname = stripHostBrackets(target.hostname);
+  if (!hostAllowed(hostname, options.allowedHosts)) return { error: 'host_not_allowed' };
 
   if (net.isIP(hostname)) {
-    if (!options.allowPrivate && isPrivateAddress(hostname)) return 'private_address_blocked';
-  } else {
-    let addresses;
-    try {
-      addresses = await dns.lookup(hostname, { all: true, verbatim: true });
-    } catch {
-      return 'dns_error';
-    }
-    if (!options.allowPrivate && addresses.some((address) => isPrivateAddress(address.address))) {
-      return 'private_address_blocked';
-    }
+    if (!options.allowPrivate && isPrivateAddress(hostname)) return { error: 'private_address_blocked' };
+    return { hostname, addresses: [hostname] };
   }
-  return null;
+
+  let addresses;
+  try {
+    addresses = await options.lookup(hostname);
+  } catch {
+    return { error: 'dns_error' };
+  }
+  if (!addresses.length) return { error: 'dns_error' };
+  if (!options.allowPrivate && addresses.some((address) => isPrivateAddress(address.address))) {
+    return { error: 'private_address_blocked' };
+  }
+  return { hostname, addresses: addresses.map((entry) => entry.address) };
+}
+
+function pinnedRequestOptions(target, resolved, headers, method) {
+  const port = target.port || (target.protocol === 'https:' ? 443 : 80);
+  const requestHeaders = { ...headers, host: target.host };
+  const options = {
+    protocol: target.protocol,
+    hostname: resolved.address,
+    port,
+    path: `${target.pathname}${target.search}`,
+    method,
+    headers: requestHeaders,
+  };
+  if (target.protocol === 'https:' && !net.isIP(resolved.hostname)) {
+    options.servername = resolved.hostname;
+  }
+  return options;
+}
+
+function isRetryableConnectError(error) {
+  const code = error && typeof error === 'object' ? error.code : '';
+  return code === 'ECONNREFUSED' ||
+    code === 'EHOSTUNREACH' ||
+    code === 'ENETUNREACH' ||
+    code === 'ETIMEDOUT' ||
+    code === 'EAI_AGAIN' ||
+    /upstream_timeout|socket hang up|ECONNRESET/i.test(error instanceof Error ? error.message : String(error ?? ''));
 }
 
 function forwardHeaders(req) {
@@ -202,29 +274,54 @@ function forwardHeaders(req) {
   return headers;
 }
 
-function forwardRequest(req, res, target) {
+function forwardRequest(req, res, target, resolved, timeoutMs) {
   const transport = target.protocol === 'https:' ? https : http;
   const headers = forwardHeaders(req);
   const method = req.method === 'POST' ? 'POST' : 'GET';
-  const upstream = transport.request(target, { method, headers }, (upstreamRes) => {
-    const responseHeaders = {
-      'access-control-allow-origin': '*',
-      'access-control-expose-headers': '*',
-      'content-type': upstreamRes.headers['content-type'] || 'application/octet-stream',
-    };
-    for (const name of ['accept-ranges', 'content-length', 'content-range', 'etag', 'last-modified', 'cache-control', 'set-cookie']) {
-      if (upstreamRes.headers[name]) responseHeaders[name] = upstreamRes.headers[name];
-    }
-    res.writeHead(upstreamRes.statusCode || 502, responseHeaders);
-    upstreamRes.pipe(res);
-  });
-  upstream.on('error', (error) => {
-    if (!res.headersSent) json(res, 502, { error: 'upstream_error', message: error.message });
-    else res.destroy();
-  });
-  req.on('aborted', () => upstream.destroy());
-  if (method === 'POST') req.pipe(upstream);
-  else upstream.end();
+  const addresses = resolved.addresses?.length ? resolved.addresses : [resolved.address];
+  let index = 0;
+  let upstream = null;
+  let upstreamRes = null;
+  const destroyUpstream = () => {
+    upstreamRes?.destroy();
+    upstream?.destroy();
+  };
+  const start = () => {
+    const address = addresses[index];
+    upstream = transport.request(pinnedRequestOptions(target, { ...resolved, address }, headers, method), (response) => {
+      upstreamRes = response;
+      const responseHeaders = {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': '*',
+        'content-type': response.headers['content-type'] || 'application/octet-stream',
+      };
+      for (const name of ['accept-ranges', 'content-length', 'content-range', 'etag', 'last-modified', 'cache-control']) {
+        if (response.headers[name]) responseHeaders[name] = response.headers[name];
+      }
+      res.writeHead(response.statusCode || 502, responseHeaders);
+      response.pipe(res);
+      response.on('error', () => {
+        if (!res.writableEnded) res.destroy();
+      });
+    });
+    upstream.setTimeout(timeoutMs, () => {
+      upstream.destroy(new Error('upstream_timeout'));
+    });
+    upstream.on('error', (error) => {
+      if (!res.headersSent && index < addresses.length - 1 && isRetryableConnectError(error)) {
+        index += 1;
+        start();
+        return;
+      }
+      if (!res.headersSent) json(res, 502, { error: 'upstream_error', message: error.message });
+      else res.destroy();
+    });
+    if (method === 'POST') req.pipe(upstream);
+    else upstream.end();
+  };
+  req.on('aborted', destroyUpstream);
+  res.on('close', destroyUpstream);
+  start();
 }
 
 function bridgeSuccess(id, result) {
@@ -249,27 +346,64 @@ function bridgeFailure(id, code, message) {
   };
 }
 
-function upstreamExchange(target, method, headers, body) {
+function stripSensitiveResponseHeaders(headers) {
+  const cleaned = { ...headers };
+  delete cleaned['set-cookie'];
+  delete cleaned['set-cookie2'];
+  return cleaned;
+}
+
+function upstreamExchangeOnce(target, method, headers, body, resolved, limits) {
   return new Promise((resolve, reject) => {
     const transport = target.protocol === 'https:' ? https : http;
-    const request = transport.request(target, { method, headers }, (response) => {
+    const timeoutMs = limits?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    const maxBytes = limits?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+    const request = transport.request(pinnedRequestOptions(target, resolved, headers, method), (response) => {
       const chunks = [];
-      response.on('data', (chunk) => chunks.push(chunk));
+      let size = 0;
+      response.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          response.destroy();
+          request.destroy();
+          reject(new Error('response_too_large'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('error', reject);
       response.on('end', () => resolve({
         status: response.statusCode || 502,
-        headers: Object.fromEntries(
+        headers: stripSensitiveResponseHeaders(Object.fromEntries(
           Object.entries(response.headers).map(([key, value]) => [
             key,
             Array.isArray(value) ? value.join(', ') : String(value ?? ''),
           ]),
-        ),
+        )),
         body: Buffer.concat(chunks),
       }));
+    });
+    request.setTimeout(timeoutMs, () => {
+      request.destroy(new Error('upstream_timeout'));
     });
     request.on('error', reject);
     if (body && body.length) request.write(body);
     request.end();
   });
+}
+
+async function upstreamExchange(target, method, headers, body, resolved, limits) {
+  const addresses = resolved.addresses?.length ? resolved.addresses : [resolved.address];
+  let lastError;
+  for (const address of addresses) {
+    try {
+      return await upstreamExchangeOnce(target, method, headers, body, { ...resolved, address }, limits);
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableConnectError(error)) throw error;
+    }
+  }
+  throw lastError;
 }
 
 // ---- Persistent YouTube Music Session & Account Reader ------------------------
@@ -384,7 +518,7 @@ function describeEmpty(endpoint, body) {
   return `${endpoint}: no account in the answer (${keys})`;
 }
 
-function createAuthManager(env) {
+function createAuthManager(env, exchange) {
   const ytOrigin = (env.PROXY_YT_ORIGIN?.trim() || 'https://music.youtube.com').replace(/\/+$/, '');
   const authFile = env.PROXY_AUTH_FILE?.trim() || path.join(process.cwd(), '.bitchord-auth.json');
   const session = loadStoredSession(authFile);
@@ -402,7 +536,7 @@ function createAuthManager(env) {
 
   async function signedApi(endpoint, authUser, cookie, secret) {
     const target = new URL(`${ytOrigin}/youtubei/v1/${endpoint}?prettyPrint=false`);
-    const response = await upstreamExchange(
+    const response = await exchange(
       target,
       'POST',
       {
@@ -627,8 +761,9 @@ function renderAuthPage() {
     p, li { color: #b8b8b8; line-height: 1.5; font-size: 14px; }
     .card { background: #1f1f1f; border: 1px solid #303030; border-radius: 14px; padding: 18px; margin-top: 16px; }
     .status { font-weight: 600; color: #fff; }
-    textarea { width: 100%; min-height: 110px; box-sizing: border-box; margin-top: 10px; border-radius: 10px;
+    textarea, input[type="password"] { width: 100%; box-sizing: border-box; margin-top: 10px; border-radius: 10px;
       border: 1px solid #3b3b3b; background: #121212; color: #f4f4f4; padding: 10px; font-family: monospace; font-size: 12px; }
+    textarea { min-height: 110px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
     button { border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; cursor: pointer; font-size: 14px; }
     .primary { background: #fff; color: #111; }
@@ -657,6 +792,7 @@ function renderAuthPage() {
         <li>Paste it below and press <strong>Save Sign-In</strong>.</li>
       </ol>
       <form id="cookie-form">
+        <input id="token-input" type="password" placeholder="Companion bearer token" autocomplete="off" />
         <textarea id="cookie-input" placeholder="Paste Cookie header or Copy as cURL here (must contain SAPISID)..."></textarea>
         <div class="row">
           <button type="submit" class="primary">Save Sign-In</button>
@@ -667,8 +803,11 @@ function renderAuthPage() {
     </section>
   </main>
   <script>
-    const token = new URLSearchParams(location.search).get('token') || '';
-    const authUrl = (p) => token ? p + '?token=' + encodeURIComponent(token) : p;
+    const tokenInput = document.getElementById('token-input');
+    const authHeaders = () => {
+      const token = (tokenInput?.value || '').trim();
+      return token ? { Authorization: 'Bearer ' + token } : {};
+    };
     const statusEl = document.getElementById('status');
     const detailEl = document.getElementById('detail');
     const msgEl = document.getElementById('msg');
@@ -692,7 +831,7 @@ function renderAuthPage() {
 
     async function refreshStatus() {
       try {
-        const res = await fetch(authUrl('/auth/status'), { cache: 'no-store' });
+        const res = await fetch('/auth/status', { cache: 'no-store', headers: authHeaders() });
         const data = await res.json();
         showStatus(data.auth || { browserSignedIn: false, connected: false, signedIn: false });
       } catch (e) {
@@ -706,9 +845,9 @@ function renderAuthPage() {
       msgEl.className = 'msg';
       msgEl.textContent = 'Saving session…';
       try {
-        const res = await fetch(authUrl('/auth'), {
+        const res = await fetch('/auth', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
           body: JSON.stringify({ cookie: inputEl.value }),
         });
         const data = await res.json();
@@ -726,7 +865,7 @@ function renderAuthPage() {
       msgEl.className = 'msg';
       msgEl.textContent = 'Signing out…';
       try {
-        const res = await fetch(authUrl('/auth'), { method: 'DELETE' });
+        const res = await fetch('/auth', { method: 'DELETE', headers: authHeaders() });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         showStatus({ browserSignedIn: false, connected: false, signedIn: false });
         msgEl.textContent = 'Cleared saved session.';
@@ -742,7 +881,7 @@ function renderAuthPage() {
 </html>`;
 }
 
-export function createProxyServer(env = process.env) {
+export function createProxyServer(env = process.env, hooks = {}) {
   const bearerToken = env.PROXY_BEARER_TOKEN?.trim() || '';
   const allowUnauthenticated = env.PROXY_ALLOW_UNAUTHENTICATED === '1';
   if (!bearerToken && !allowUnauthenticated) {
@@ -754,8 +893,30 @@ export function createProxyServer(env = process.env) {
     .map((host) => host.trim().toLowerCase())
     .filter(Boolean);
   const allowPrivate = env.PROXY_ALLOW_PRIVATE === '1';
-  const options = { allowedHosts, allowPrivate };
-  const authManager = createAuthManager(env);
+  const timeoutMs = Number(env.PROXY_REQUEST_TIMEOUT_MS) > 0 ? Number(env.PROXY_REQUEST_TIMEOUT_MS) : DEFAULT_REQUEST_TIMEOUT_MS;
+  const maxBytes = Number(env.PROXY_MAX_RESPONSE_BYTES) > 0 ? Number(env.PROXY_MAX_RESPONSE_BYTES) : DEFAULT_MAX_RESPONSE_BYTES;
+  const limits = { timeoutMs, maxBytes };
+  const lookup = hooks.lookup ?? ((hostname) => dns.lookup(hostname, { all: true, verbatim: true }));
+  const options = { allowedHosts, allowPrivate, lookup };
+  const ytOriginHost = (() => {
+    try {
+      return stripHostBrackets(new URL(env.PROXY_YT_ORIGIN?.trim() || 'https://music.youtube.com').hostname);
+    } catch {
+      return 'music.youtube.com';
+    }
+  })();
+  const extraAuthHosts = [];
+  if (isGoogleAuthHost(ytOriginHost) || (allowPrivate && net.isIP(ytOriginHost))) {
+    extraAuthHosts.push(ytOriginHost);
+  }
+
+  async function exchange(target, method, headers, body) {
+    const resolved = await resolveTarget(target, options);
+    if (resolved.error) throw new Error(resolved.error);
+    return upstreamExchange(target, method, headers, body, resolved, limits);
+  }
+
+  const authManager = createAuthManager(env, exchange);
 
   return http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
@@ -773,7 +934,8 @@ export function createProxyServer(env = process.env) {
     }
 
     const requestUrl = new URL(req.url || '/', 'http://localhost');
-    if (!auth(req, requestUrl, bearerToken)) {
+    const publicAuthPage = requestUrl.pathname === '/auth' && req.method === 'GET';
+    if (!publicAuthPage && !auth(req, requestUrl, bearerToken)) {
       json(res, 401, { error: 'unauthorized' });
       return;
     }
@@ -858,7 +1020,7 @@ export function createProxyServer(env = process.env) {
           version: 'webos-proxy',
           protocol: 1,
           browser: 'chromium',
-          capabilities: ['yt', 'yt.auth', 'lyrics'],
+          capabilities: ['yt', 'yt.auth', 'yt.stats', 'lyrics'],
         }));
         return;
       }
@@ -898,19 +1060,22 @@ export function createProxyServer(env = process.env) {
         return;
       }
 
-      if (request.method === 'lyrics.permissions') {
+      if (request.method === 'lyrics.permissions' || request.method === 'lyrics.requestPermissions') {
         const origins = Array.isArray(request.params?.origins) ? request.params.origins : [];
         const granted = [];
         for (const origin of origins) {
           try {
             const target = new URL(origin);
             if (target.origin !== origin) continue;
-            if (!(await validateTarget(target, options))) granted.push(origin);
+            if (!(await resolveTarget(target, options)).error) granted.push(origin);
           } catch {
             // Invalid origins are simply not granted.
           }
         }
-        json(res, 200, bridgeSuccess(request.id, { granted }));
+        json(res, 200, bridgeSuccess(
+          request.id,
+          request.method === 'lyrics.permissions' ? { granted } : {},
+        ));
         return;
       }
 
@@ -923,9 +1088,9 @@ export function createProxyServer(env = process.env) {
           json(res, 200, bridgeFailure(request.id, 'forbidden', 'Invalid lyrics URL'));
           return;
         }
-        const targetError = await validateTarget(target, options);
-        if (targetError) {
-          json(res, 200, bridgeFailure(request.id, 'forbidden', `Lyrics host is not allowed: ${targetError}`));
+        const resolvedLyrics = await resolveTarget(target, options);
+        if (resolvedLyrics.error) {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', `Lyrics host is not allowed: ${resolvedLyrics.error}`));
           return;
         }
         const headers = {};
@@ -936,7 +1101,7 @@ export function createProxyServer(env = process.env) {
         }
         headers['accept-encoding'] = 'identity';
         try {
-          const response = await upstreamExchange(target, 'GET', headers);
+          const response = await upstreamExchange(target, 'GET', headers, undefined, resolvedLyrics, limits);
           const contentType = response.headers['content-type'] || '';
           const textual = /json|text|javascript|xml/.test(contentType);
           json(res, 200, bridgeSuccess(request.id, {
@@ -958,12 +1123,16 @@ export function createProxyServer(env = process.env) {
         try {
           target = new URL(params.url || '');
         } catch {
-          json(res, 400, { error: 'invalid_url' });
+          json(res, 200, bridgeFailure(request.id, 'invalid_request', 'Invalid URL'));
           return;
         }
-        const targetError = await validateTarget(target, options);
-        if (targetError) {
-          json(res, 403, { error: targetError });
+        if (params.auth === true && !isGoogleAuthHost(target.hostname, extraAuthHosts)) {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', 'Authenticated YouTube requests are limited to Google and YouTube hosts'));
+          return;
+        }
+        const resolvedFetch = await resolveTarget(target, options);
+        if (resolvedFetch.error) {
+          json(res, 200, bridgeFailure(request.id, 'forbidden', resolvedFetch.error));
           return;
         }
         const proxyHeaders = {};
@@ -996,6 +1165,8 @@ export function createProxyServer(env = process.env) {
             params.method === 'POST' ? 'POST' : 'GET',
             proxyHeaders,
             body,
+            resolvedFetch,
+            limits,
           );
           const contentType = response.headers['content-type'] || '';
           const textual = /json|text|javascript|xml/.test(contentType);
@@ -1035,12 +1206,12 @@ export function createProxyServer(env = process.env) {
       json(res, 400, { error: 'invalid_url' });
       return;
     }
-    validateTarget(target, options).then((targetError) => {
-      if (targetError) {
-        json(res, 403, { error: targetError });
+    resolveTarget(target, options).then((resolved) => {
+      if (resolved.error) {
+        json(res, 403, { error: resolved.error });
         return;
       }
-      forwardRequest(req, res, target);
+      forwardRequest(req, res, target, resolved, timeoutMs);
     }).catch(() => json(res, 500, { error: 'validation_failed' }));
   });
 }
