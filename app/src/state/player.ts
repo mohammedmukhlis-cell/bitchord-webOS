@@ -31,6 +31,7 @@ import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
+import { getVideoElement, isCombinedVideoPlayback, setPendingCombinedPlay } from '@/state/video';
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
@@ -275,6 +276,10 @@ export function getPlayhead(): { sec: number; paused: boolean } | null {
     return { sec: front.engine.currentTimeSec(), paused: front.engine.isPaused() };
   }
   // Karaoke's cut holds the sound back a fixed amount: the lyrics follow what is heard.
+  if (isCombinedVideoPlayback()) {
+    const video = getVideoElement();
+    return { sec: Math.max(0, video.currentTime), paused: video.paused };
+  }
   if (audio && (!prefetching || prefetching.startPlay)) {
     return { sec: Math.max(0, audio.currentTime - useKaraoke.getState().latencySec), paused: audio.paused };
   }
@@ -479,6 +484,7 @@ function applyVolumes() {
     return;
   }
   for (const deck of decks ?? []) deck.audio.volume = level * deck.gain;
+  if (isCombinedVideoPlayback()) getVideoElement().volume = level;
 }
 
 // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
@@ -1186,7 +1192,11 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       intent();
       return;
     }
-    const paused = exclusive ? front!.engine.isPaused() : !audio || audio.paused;
+    const paused = exclusive
+      ? front!.engine.isPaused()
+      : isCombinedVideoPlayback()
+        ? getVideoElement().paused
+        : !audio || audio.paused;
     const resuming = paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
     if (resuming && !exclusive) void graph?.ctx.resume();
@@ -1194,8 +1204,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error' || (restoredPositionSec !== null && prefetchedVideoId !== nowPlaying.videoId)) {
       // A stopped, restored, or failed track starts again from where it was.
-      const fallbackStart = restoredPositionSec ?? audio?.currentTime ?? 0;
-      void startAt(index, { startSec: audio && prefetchedVideoId === nowPlaying.videoId ? audio.currentTime : fallbackStart });
+      const fallbackStart = restoredPositionSec ?? getPlayhead()?.sec ?? audio?.currentTime ?? 0;
+      void startAt(index, {
+        startSec: audio && prefetchedVideoId === nowPlaying.videoId ? (getPlayhead()?.sec ?? audio.currentTime) : fallbackStart,
+      });
     } else if (exclusive && exclusiveMuteHold) {
       // Muted Bit-Perfect is already silent at the hardware: this press is a pause.
       exclusiveMuteHold = false;
@@ -1203,7 +1215,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     } else if (paused) {
       if (!exclusive && prefetchedVideoId === nowPlaying.videoId && getCachedDesktopSettings()?.bitPerfectAudio) {
         prefetchedVideoId = null;
-        void startAt(index, { startSec: audio.currentTime, autoplay: true });
+        void startAt(index, { startSec: getPlayhead()?.sec ?? audio.currentTime, autoplay: true });
       } else if (exclusive) {
         if (get().muted) exclusiveMuteHold = true;
         else void front!.engine.playControl();
@@ -1212,8 +1224,14 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         decks?.[active]?.engine.promotePrefetched();
         // In a party, a resume waits for the instant the server schedules for everyone.
         if (!partyHooks?.shouldDeferPlay()) {
-          audio.muted = false;
-          void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+          if (isCombinedVideoPlayback()) {
+            const video = getVideoElement();
+            video.muted = false;
+            void video.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+          } else {
+            audio.muted = false;
+            void audio.play().catch((e: unknown) => trackLog.w(`play() refused: ${String(e)}`));
+          }
         }
       }
     } else {
@@ -1222,7 +1240,8 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         front!.engine.pauseControl();
         set({ status: 'paused' });
       } else {
-        audio.pause();
+        if (isCombinedVideoPlayback()) getVideoElement().pause();
+        else audio.pause();
       }
     }
     intent();
@@ -1247,6 +1266,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const limit = front.engine.durationSec();
     const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
     front.engine.seekControl(clamped);
+    if (isCombinedVideoPlayback()) getVideoElement().currentTime = clamped;
     updatePositionState();
     for (const listener of userSeekListeners) listener();
     intent();
@@ -1366,7 +1386,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     // A video already playing is swapped for its song, at the same position.
     const audio = getAudio();
     const swapping = !!audio && (status === 'playing' || status === 'paused' || status === 'buffering' || status === 'error');
-    const startSec = audio?.currentTime ?? 0;
+    const startSec = getPlayhead()?.sec ?? audio?.currentTime ?? 0;
     const autoplay = status !== 'paused';
     const before = get().queue[index]?.track.videoId;
     void convertMusicOnly(index).then(() => {
@@ -1471,13 +1491,21 @@ async function startAt(
     }
     deck.gain = 1;
     applyVolumes();
-    const track = await deck.engine.load(entry.track.videoId, { startSec, autoplay, meta: metaOf(entry.track), inParty: inParty() });
+    const webosVideo = config.webOS && Boolean(entry.track.video);
+    if (webosVideo) setPendingCombinedPlay(autoplay);
+    const track = await deck.engine.load(entry.track.videoId, {
+      startSec,
+      autoplay: autoplay && !webosVideo,
+      meta: metaOf(entry.track),
+      inParty: inParty(),
+    });
     if (token !== loadToken || remote()) {
       if (remote()) void deck.engine.stop().catch(() => {});
       return;
     }
     applyTrack(track, entry.track);
     if (deck.engine.isExclusiveActive()) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
+    else if (webosVideo) usePlayer.setState({ status: autoplay ? 'playing' : 'paused' });
     else if (!autoplay) usePlayer.setState({ status: 'paused' });
     if (preserveDisplay || startSec > 0) {
       usePlayer.setState((s) => ({ deck: s.deck + 1 }));
@@ -1548,6 +1576,14 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
         front.engine.pauseControl();
         usePlayer.setState({ status: 'paused' });
       }
+    } else if (isCombinedVideoPlayback()) {
+      const video = getVideoElement();
+      video.currentTime = 0;
+      if (autoplay) {
+        video.muted = false;
+        void video.play();
+        usePlayer.setState({ status: 'playing' });
+      } else usePlayer.setState({ status: 'paused' });
     } else if (audio) {
       audio.currentTime = 0;
       if (autoplay) {
@@ -2059,7 +2095,7 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   const front = decks[active]!;
   const back = decks[1 - active]!;
   cancelNextPrefetch(false);
-  const wasPlaying = !front.audio.paused;
+  const wasPlaying = !(getPlayhead()?.paused ?? front.audio.paused);
   // Where this moment of the playing cut is in the other one.
   const landing = () => {
     const sec = getPlayhead()?.sec ?? front.audio.currentTime;
@@ -2077,7 +2113,14 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
   let track: LoadedTrack;
   try {
     // A music video is heard for its own audio, so no addon stands in for it.
-    track = await back.engine.load(target.videoId, { startSec, autoplay: wasPlaying, meta: metaOf(target), isVideo: targetIsVideo });
+    const webosVideo = config.webOS && targetIsVideo;
+    if (webosVideo) setPendingCombinedPlay(wasPlaying);
+    track = await back.engine.load(target.videoId, {
+      startSec,
+      autoplay: wasPlaying && !webosVideo,
+      meta: metaOf(target),
+      isVideo: targetIsVideo,
+    });
   } catch (error) {
     if (fade?.token === token) {
       fade = null;
@@ -2558,7 +2601,11 @@ function updateMediaSession(track: NowPlaying | null) {
   // A loop mix holds the elements paused while it plays: that's playing, for the keys.
   const sounding = () =>
     graph?.dj.loopMixing ||
-    (decks?.[active]?.engine.isExclusiveActive() ? !decks[active]!.engine.isPaused() : getAudio()?.paused === false);
+    (decks?.[active]?.engine.isExclusiveActive()
+      ? !decks[active]!.engine.isPaused()
+      : isCombinedVideoPlayback()
+        ? !getVideoElement().paused
+        : getAudio()?.paused === false);
   handle('play', () => !sounding() && player().togglePlay());
   handle('pause', () => sounding() && player().togglePlay());
   handle('seekto', (details) => {
@@ -2612,6 +2659,14 @@ export const partyPlayer = {
       }
       return;
     }
+    if (isCombinedVideoPlayback()) {
+      const video = getVideoElement();
+      if (video.paused) {
+        video.muted = false;
+        void video.play().catch((e: unknown) => trackLog.w(`party play() refused: ${String(e)}`));
+      }
+      return;
+    }
     const audio = front.audio;
     if (audio.paused) {
       audio.muted = false;
@@ -2628,6 +2683,14 @@ export const partyPlayer = {
       }
       return;
     }
+    if (isCombinedVideoPlayback()) {
+      const video = getVideoElement();
+      if (!video.paused) {
+        cancelCrossfade();
+        video.pause();
+      }
+      return;
+    }
     const audio = front.audio;
     if (!audio.paused) {
       cancelCrossfade();
@@ -2639,6 +2702,7 @@ export const partyPlayer = {
     if (!front) return;
     cancelCrossfade();
     front.engine.seekControl(Math.max(0, seconds));
+    if (isCombinedVideoPlayback()) getVideoElement().currentTime = Math.max(0, seconds);
     updatePositionState();
   },
   /** Replaces everything after the playing track; the playing track is left alone. */
@@ -2721,7 +2785,8 @@ export const connectPlayer = {
           if (front.engine.isLoading()) void front.engine.stop().catch(() => {});
         } else {
           if (front.engine.isLoading()) void front.engine.stop().catch(() => {});
-          if (!front.audio.paused) front.audio.pause();
+          if (isCombinedVideoPlayback()) getVideoElement().pause();
+          else if (!front.audio.paused) front.audio.pause();
         }
       }
     }

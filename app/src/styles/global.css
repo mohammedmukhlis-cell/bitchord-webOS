@@ -34,6 +34,39 @@ html.webos [class*='backdrop-blur'] {
 html.webos canvas {
   animation: none !important;
 }
+html.webos [data-full-screen] {
+  padding: 4.5vh 4.5vw;
+  box-sizing: border-box;
+}
+html.webos [data-full-screen] [data-fs-corner] {
+  width: 48px;
+  height: 48px;
+}
+html.webos [data-full-screen] .top-4 {
+  top: 4.5vh;
+}
+html.webos [data-full-screen] .left-5 {
+  left: 4.5vw;
+}
+html.webos [data-full-screen] .right-5 {
+  right: 4.5vw;
+}
+html.webos [data-full-screen] .bottom-5 {
+  bottom: 4.5vh;
+}
+html.webos [data-full-screen] .type-\[600_17px\/22px\] {
+  font-size: 28px;
+  line-height: 34px;
+}
+html.webos .glass-material,
+html.webos .glass-pill,
+html.webos .liquid-glass,
+html.webos [data-full-screen] aside {
+  background-color: rgba(12, 12, 16, 0.92) !important;
+}
+html.webos [data-full-screen] [data-fs-controls] {
+  font-size: 18px;
+}
 
 @supports not (aspect-ratio: 1) {
   html.webos .artwork-frame::before {

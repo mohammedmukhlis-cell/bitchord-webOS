@@ -11,6 +11,7 @@ const player = create<{ nowPlaying: { videoId: string } | null; status: string }
 vi.mock('@/state/player', () => ({
   usePlayer: player,
   getAudio: () => audio,
+  getPlayhead: () => ({ sec: audio.currentTime, paused: false }),
   isRestoredPlayback: () => restoredPlayback,
   onTrackEnded: (listener: () => void) => {
     ended.add(listener);

@@ -170,6 +170,19 @@ if (typeof Object.hasOwn !== 'function') {
   });
 }
 
+if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout !== 'function') {
+  Object.defineProperty(AbortSignal, 'timeout', {
+    configurable: true,
+    writable: true,
+    value: (ms: number) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
+      controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+      return controller.signal;
+    },
+  });
+}
+
 if (globalThis.crypto && typeof globalThis.crypto.randomUUID !== 'function') {
   const cryptoApi = globalThis.crypto;
   Object.defineProperty(cryptoApi, 'randomUUID', {
